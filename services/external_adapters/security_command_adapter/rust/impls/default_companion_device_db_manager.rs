@@ -15,8 +15,8 @@
 
 use crate::common::constants::{
     AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, SECURE_RANDOM_MAX_ATTEMPTS,
-    SHARE_KEY_LEN,
 };
+use crate::common::secret::{SecretBox32, SecretVec};
 use crate::jobs::binding_signature_crypto;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManager, CompanionDeviceFilter};
 use crate::traits::crypto_engine::CryptoEngineRegistry;
@@ -330,19 +330,11 @@ impl DefaultCompanionDeviceDbManager {
             let kdf_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
             let aead_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
             let mac_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
-            let mut sk = vec![0u8; SHARE_KEY_LEN];
-            parcel.read_bytes(&mut sk).map_err(|e| p!(e))?;
+            let mut sk = SecretBox32::zeroed();
+            parcel.read_bytes(sk.as_mut_slice()).map_err(|e| p!(e))?;
 
-            let sk_info = CompanionDeviceSk {
-                processor_type: device_type,
-                kdf_algorithm,
-                aead_algorithm,
-                mac_algorithm,
-                sk: sk.try_into().map_err(|e| {
-                    log_e!("try_into fail: {:?}", e);
-                    ErrorCode::GeneralError
-                })?,
-            };
+            let sk_info =
+                CompanionDeviceSk { processor_type: device_type, kdf_algorithm, aead_algorithm, mac_algorithm, sk };
             sk_infos.push(sk_info);
         }
 
@@ -395,8 +387,8 @@ impl DefaultCompanionDeviceDbManager {
         }
 
         let alg_id = parcel.read_u16().map_err(|e| p!(e))?;
-        let mut pri_key = vec![0u8; binding_signature_crypto::pri_key_len(alg_id)?];
-        parcel.read_bytes(&mut pri_key).map_err(|e| p!(e))?;
+        let mut pri_key = SecretVec::from(vec![0u8; binding_signature_crypto::pri_key_len(alg_id)?]);
+        parcel.read_bytes(pri_key.as_mut_slice()).map_err(|e| p!(e))?;
         Ok(CompanionDeviceSignPriKey { alg_id, pri_key })
     }
 }
@@ -509,10 +501,6 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
 
     fn add_token(&mut self, token_info: &CompanionDeviceToken) -> Result<(), ErrorCode> {
         log_i!("add_token start");
-        if token_info.token.is_empty() {
-            log_e!("Invalid token");
-            return Err(ErrorCode::BadParam);
-        }
         if self.get_device_index_by_template_id(token_info.template_id).is_none() {
             log_e!("template id not exists");
             return Err(ErrorCode::BadParam);

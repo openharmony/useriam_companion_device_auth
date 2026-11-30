@@ -34,7 +34,7 @@ pub fn decode_and_validate_fwk_msg(
     fwk_message: &[u8],
     expected_template_id: Option<u64>,
 ) -> Result<FwkMsgInfo, ErrorCode> {
-    let pub_key = MiscManagerRegistry::get_mut().get_fwk_pub_key().map_err(|e| p!(e))?;
+    let pub_key = MiscManagerRegistry::get().get_fwk_pub_key().map_err(|e| p!(e))?;
     let message_codec = MessageCodec::new(MessageSignParam::Framework(pub_key));
     let attribute = message_codec.deserialize_attribute(fwk_message).map_err(|e| p!(e))?;
 

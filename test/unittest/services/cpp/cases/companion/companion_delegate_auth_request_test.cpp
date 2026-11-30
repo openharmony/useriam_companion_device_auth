@@ -240,7 +240,9 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_001, TestSiz
     extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
     std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        .WillOnce(Return(ResultCode::SUCCESS));
     EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _))
         .WillOnce(Invoke([](const std::string &, MessageType, const Attributes &, OnMessageReply callback) {
             SendDelegateAuthResultReply reply = { .result = ResultCode::SUCCESS };
@@ -277,7 +279,9 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_003, TestSiz
     extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
     std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::GENERAL_ERROR));
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        .WillOnce(Return(ResultCode::GENERAL_ERROR));
 
     ASSERT_NO_THROW(request->HandleDelegateAuthResult(ResultCode::SUCCESS, extraInfo));
 }
@@ -294,7 +298,9 @@ HWTEST_F(CompanionDelegateAuthRequestTest, HandleDelegateAuthResult_004, TestSiz
     extraInfoAttrs.SetUint8ArrayValue(Attributes::ATTR_SIGNATURE, authToken);
     std::vector<uint8_t> extraInfo = extraInfoAttrs.Serialize();
 
-    EXPECT_CALL(guard.GetSecurityAgent(), CompanionEndDelegateAuth(_, _)).WillOnce(Return(ResultCode::SUCCESS));
+    EXPECT_CALL(guard.GetSecurityAgent(),
+        CompanionEndDelegateAuth(Field(&CompanionDelegateAuthEndInput::authToken, extraInfo), _))
+        .WillOnce(Return(ResultCode::SUCCESS));
     // On the failure path the request first tries SendDelegateAuthResult (SendMessage) and, since that
     // fails (resultSent_ stays false), CompleteWithError then sends REQUEST_ABORTED via SendRequestAborted
     // (a second SendMessage). Expect both calls to fail; otherwise the over-cardinality 2nd call traps.

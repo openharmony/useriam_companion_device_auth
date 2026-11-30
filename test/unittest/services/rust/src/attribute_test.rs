@@ -16,11 +16,15 @@
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::AttributeTest as u16;
 
-use crate::common::constants::{ErrorCode, INVALID_SUB_PROFILE_ID};
+use crate::common::constants::{ErrorCode, INVALID_SUB_PROFILE_ID, TOKEN_KEY_LEN};
+use crate::common::secret::probe;
 use crate::log_i;
 use crate::ut_registry_guard;
 use crate::utils::parcel::Parcel;
 use crate::utils::{Attribute, AttributeKey, MAX_MSG_LEN};
+
+const ROOT_VALUE: u64 = 0x1122334455667788;
+const TOKEN_FILL: u8 = 0x5A;
 
 #[test]
 fn attribute_key_test() {
@@ -92,6 +96,30 @@ fn try_from_bytes_success_test() {
 }
 
 #[test]
+fn try_from_bytes_skips_unknown_key_test() {
+    let _guard = ut_registry_guard!();
+    const UNKNOWN_KEY: i32 = 999999;
+
+    let mut parcel = Parcel::new();
+    parcel.write_i32_le(AttributeKey::AttrRoot as i32);
+    parcel.write_u32_le(8);
+    parcel.write_bytes(&ROOT_VALUE.to_le_bytes());
+    // Unknown key between two known fields: skipped without disturbing either.
+    parcel.write_i32_le(UNKNOWN_KEY);
+    parcel.write_u32_le(TOKEN_KEY_LEN as u32);
+    parcel.write_bytes(&[TOKEN_FILL; TOKEN_KEY_LEN]);
+    parcel.write_i32_le(AttributeKey::AttrSalt as i32);
+    parcel.write_u32_le(8);
+    parcel.write_bytes(&[0x33u8; 8]);
+
+    let attribute = Attribute::try_from_bytes(parcel.as_slice()).unwrap();
+    assert_eq!(attribute.get_u64(AttributeKey::AttrRoot).unwrap(), ROOT_VALUE);
+    let salt = attribute.get_u8_slice(AttributeKey::AttrSalt).unwrap();
+    assert_eq!(salt.len(), 8);
+    assert!(salt.iter().all(|&byte| byte == 0x33));
+}
+
+#[test]
 fn to_bytes_test() {
     let _guard = ut_registry_guard!();
     log_i!("to_bytes_test start");
@@ -99,6 +127,82 @@ fn to_bytes_test() {
     let mut attribute = Attribute::new();
     attribute.set_u32(AttributeKey::AttrResultCode, 0);
     assert!(attribute.to_bytes().is_ok());
+}
+
+#[test]
+fn to_secret_bytes_matches_to_bytes_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+
+    let plain = attribute.to_bytes().unwrap();
+    let secret = attribute.to_secret_bytes().unwrap();
+    assert_eq!(secret.len(), plain.len());
+    assert!(secret.as_slice() == plain.as_slice());
+    assert_eq!(Attribute::try_from_bytes(secret.as_slice()).unwrap(), attribute);
+}
+
+// Exceed the default Parcel capacity: without pre-reservation, growing the buffer
+// would copy the token into a new allocation and leave it in the old one.
+#[test]
+fn to_secret_bytes_presizes_buffer_test() {
+    let _guard = ut_registry_guard!();
+    // Cross the default capacity to force growth if the buffer was not pre-sized.
+    let default_capacity = Parcel::new().capacity();
+    let token_len = default_capacity + 100;
+    let encoded_len = (8 + 8) + (8 + token_len) + (8 + 4);
+
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrCompanionChallenge, ROOT_VALUE);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &vec![TOKEN_FILL; token_len]);
+    attribute.set_i32(AttributeKey::AttrAuthTrustLevel, 2);
+
+    let secret = attribute.to_secret_bytes().unwrap();
+    assert_eq!(secret.len(), encoded_len);
+    assert!(
+        secret.capacity() < 2 * default_capacity,
+        "buffer was grown: capacity {}",
+        secret.capacity()
+    );
+    assert!(secret.as_slice() == attribute.to_bytes().unwrap().as_slice());
+}
+
+#[test]
+fn zeroize_clears_value_buffers_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+
+    attribute.zeroize();
+
+    for key in [AttributeKey::AttrRoot, AttributeKey::AttrToken] {
+        assert!(attribute.get_u8_slice(key).unwrap().iter().all(|&byte| byte == 0));
+    }
+}
+
+// The test-only probe observes Drop's wipes without reading freed memory.
+#[test]
+fn drop_clears_value_buffers_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrRoot, ROOT_VALUE);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+
+    probe::take();
+    drop(attribute);
+    assert_eq!(probe::take(), 2);
+}
+
+#[test]
+fn debug_reports_sizes_not_bytes_test() {
+    let _guard = ut_registry_guard!();
+    let mut attribute = Attribute::new();
+    attribute.set_u8_slice(AttributeKey::AttrToken, &[TOKEN_FILL; TOKEN_KEY_LEN]);
+
+    let rendered = format!("{:?}", attribute);
+    assert_eq!(rendered, format!("{{AttrToken: {}}}", TOKEN_KEY_LEN));
 }
 
 #[test]

@@ -27,7 +27,7 @@ use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 
 fn create_mock_key_pair() -> KeyPair {
-    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6] }
+    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6].into() }
 }
 
 fn mock_set_crypto_engine() {
@@ -39,6 +39,7 @@ fn mock_set_crypto_engine() {
 
 fn mock_set_misc_manager() {
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 }
@@ -66,7 +67,7 @@ fn fwk_auth_request_decode_test_missing_schedule_id() {
     let mut attribute = Attribute::new();
     attribute.set_i32(AttributeKey::AttrAuthTrustLevel, 30000);
 
-    let message_codec = MessageCodec::new(MessageSignParam::Executor(create_mock_key_pair()));
+    let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
     let result = FwkAuthRequest::decode(&fwk_message);
@@ -84,7 +85,7 @@ fn fwk_auth_request_decode_test_missing_atl() {
     let mut attribute = Attribute::new();
     attribute.set_u64(AttributeKey::AttrScheduleId, 1);
 
-    let message_codec = MessageCodec::new(MessageSignParam::Executor(create_mock_key_pair()));
+    let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
     let result = FwkAuthRequest::decode(&fwk_message);
@@ -92,12 +93,10 @@ fn fwk_auth_request_decode_test_missing_atl() {
 }
 
 #[test]
-fn fwk_auth_reply_encode_test_get_local_key_pair_fail() {
+fn fwk_auth_reply_encode_test_sign_with_local_pri_key_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("fwk_auth_reply_encode_test_get_local_key_pair_fail start");
-
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Err(ErrorCode::GeneralError));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let reply = FwkAuthReply {
@@ -120,12 +119,8 @@ fn fwk_auth_reply_encode_test_serialize_attribute_fail() {
     log_i!("fwk_auth_reply_encode_test_serialize_attribute_fail start");
 
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Ok(create_mock_key_pair()));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_ed25519_sign().returning(|_, _| Err(ErrorCode::GeneralError));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let reply = FwkAuthReply {
         schedule_id: 1,

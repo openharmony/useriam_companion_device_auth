@@ -33,7 +33,8 @@ pub struct TokenIssueParam {
     pub template_id: u64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostDeviceIssueTokenRequest {
     pub token_issue_param: TokenIssueParam,
     pub token_infos: Vec<DeviceTokenInfo>,

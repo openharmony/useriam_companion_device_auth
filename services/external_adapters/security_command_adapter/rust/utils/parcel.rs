@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::ErrorCode;
+use crate::common::secret::{zeroize_vec, SecretVec};
 use crate::traits::log_trace::RustFileId;
 use crate::String;
 use crate::Vec;
@@ -22,8 +23,10 @@ use core::mem::size_of;
 pub(crate) const FILE_ID: u16 = RustFileId::Parcel as u16;
 const DEFAULT_PARCEL_CAPACITY: usize = 4096;
 
+/// Byte buffer with a read cursor; zeroized on drop, spare capacity included.
+/// Buffers handed out by [`into_vec`](Parcel::into_vec) are plain.
 pub struct Parcel {
-    pub data: Vec<u8>,
+    data: Vec<u8>,
     pub read_pos: usize,
 }
 
@@ -41,11 +44,31 @@ impl From<&[u8]> for Parcel {
 
 impl Parcel {
     pub fn new() -> Self {
-        Parcel { data: Vec::with_capacity(DEFAULT_PARCEL_CAPACITY), read_pos: 0 }
+        Self::with_capacity(DEFAULT_PARCEL_CAPACITY)
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Parcel { data: Vec::with_capacity(capacity), read_pos: 0 }
     }
 
     pub fn has_next(&self) -> bool {
         self.read_pos < self.data.len()
+    }
+
+    pub fn len(&self) -> usize {
+        self.data.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.data.is_empty()
+    }
+
+    pub fn capacity(&self) -> usize {
+        self.data.capacity()
+    }
+
+    pub fn remaining(&self) -> usize {
+        self.data.len().saturating_sub(self.read_pos)
     }
 
     pub fn write_u8(&mut self, value: u8) {
@@ -159,7 +182,7 @@ impl Parcel {
     }
 
     pub fn read_bytes(&mut self, value: &mut [u8]) -> Result<(), ErrorCode> {
-        if self.read_pos.checked_add(value.len()).unwrap_or(usize::MAX) > self.data.len() {
+        if self.read_pos.saturating_add(value.len()) > self.data.len() {
             log_e!(
                 "read bytes error, len: {}, read_pos: {}, value len: {}",
                 self.data.len(),
@@ -174,6 +197,15 @@ impl Parcel {
         Ok(())
     }
 
+    pub fn skip(&mut self, len: usize) -> Result<(), ErrorCode> {
+        if self.read_pos.saturating_add(len) > self.data.len() {
+            log_e!("skip error, len: {}, read_pos: {}, skip len: {}", self.data.len(), self.read_pos, len);
+            return Err(ErrorCode::ReadParcelError);
+        }
+        self.read_pos += len;
+        Ok(())
+    }
+
     pub fn read_string(&mut self) -> Result<String, ErrorCode> {
         let len = self.read_u32().map_err(|e| p!(e))? as usize;
         if len > DEFAULT_PARCEL_CAPACITY {
@@ -181,7 +213,7 @@ impl Parcel {
             return Err(ErrorCode::ReadParcelError);
         }
 
-        if self.read_pos.checked_add(len).unwrap_or(usize::MAX) > self.data.len() {
+        if self.read_pos.saturating_add(len) > self.data.len() {
             log_e!("not enough data for string, need: {}, available: {}", len, self.data.len() - self.read_pos);
             return Err(ErrorCode::ReadParcelError);
         }
@@ -195,8 +227,16 @@ impl Parcel {
         })
     }
 
-    pub fn into_vec(self) -> Vec<u8> {
-        self.data
+    pub fn into_vec(mut self) -> Vec<u8> {
+        core::mem::take(&mut self.data)
+    }
+
+    pub fn into_secret_vec(mut self) -> SecretVec {
+        SecretVec::from(core::mem::take(&mut self.data))
+    }
+
+    pub fn zeroize(&mut self) {
+        zeroize_vec(&mut self.data);
     }
 
     pub fn as_slice(&self) -> &[u8] {
@@ -207,5 +247,11 @@ impl Parcel {
 impl Default for Parcel {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl Drop for Parcel {
+    fn drop(&mut self) {
+        self.zeroize();
     }
 }

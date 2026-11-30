@@ -15,19 +15,21 @@
 
 use crate::common::constants::ErrorCode;
 use crate::common::constants::{AES_GCM_IV_SIZE, AES_GCM_TAG_SIZE};
+use crate::common::secret::{zeroize, zeroize_vec, SecretVec};
 use crate::log_e;
 use crate::singleton_registry;
 use crate::traits::log_trace::RustFileId;
 pub(crate) const FILE_ID: u16 = RustFileId::CryptoEngine as u16;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq, Eq))]
 pub struct KeyPair {
     pub pub_key: crate::Vec<u8>,
-    pub pri_key: crate::Vec<u8>,
+    pub pri_key: SecretVec,
 }
 
 impl KeyPair {
-    pub fn new(pub_key: crate::Vec<u8>, pri_key: crate::Vec<u8>) -> Self {
+    pub fn new(pub_key: crate::Vec<u8>, pri_key: SecretVec) -> Self {
         Self { pub_key, pri_key }
     }
 
@@ -47,9 +49,7 @@ impl KeyPair {
 
 impl Drop for KeyPair {
     fn drop(&mut self) {
-        self.pri_key.fill(0);
-        self.pri_key.clear();
-        self.pub_key.fill(0);
+        zeroize_vec(&mut self.pub_key);
         self.pub_key.clear();
     }
 }
@@ -62,15 +62,15 @@ pub struct AesGcmParam {
 
 impl Drop for AesGcmParam {
     fn drop(&mut self) {
-        self.key.fill(0);
+        zeroize_vec(&mut self.key);
         self.key.clear();
-        self.iv.fill(0);
-        self.aad.fill(0);
+        zeroize(&mut self.iv);
+        zeroize_vec(&mut self.aad);
         self.aad.clear();
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AesGcmResult {
     pub ciphertext: crate::Vec<u8>,
     pub authentication_tag: [u8; AES_GCM_TAG_SIZE],
@@ -79,14 +79,6 @@ pub struct AesGcmResult {
 impl AesGcmResult {
     pub fn new(ciphertext: crate::Vec<u8>, authentication_tag: [u8; AES_GCM_TAG_SIZE]) -> Self {
         Self { ciphertext, authentication_tag }
-    }
-}
-
-impl Drop for AesGcmResult {
-    fn drop(&mut self) {
-        self.ciphertext.fill(0);
-        self.ciphertext.clear();
-        self.authentication_tag.fill(0);
     }
 }
 
@@ -102,7 +94,12 @@ pub trait CryptoEngine {
     fn sha256(&self, data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
     fn secure_random(&self, out_buffer: &mut [u8]) -> Result<(), ErrorCode>;
     fn aes_gcm_encrypt(&self, plaintext: &[u8], aes_gcm_param: &AesGcmParam) -> Result<AesGcmResult, ErrorCode>;
-    fn aes_gcm_decrypt(&self, aes_gcm_param: &AesGcmParam, result: &AesGcmResult) -> Result<crate::Vec<u8>, ErrorCode>;
+    fn aes_gcm_decrypt(
+        &self,
+        aes_gcm_param: &AesGcmParam,
+        ciphertext: &[u8],
+        tag: &[u8; AES_GCM_TAG_SIZE],
+    ) -> Result<SecretVec, ErrorCode>;
     fn hkdf(&self, salt: &[u8], key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
     fn x25519_ecdh(&self, key_pair: &KeyPair, pub_key: &[u8]) -> Result<crate::Vec<u8>, ErrorCode>;
     fn generate_x25519_key_pair(&self) -> Result<KeyPair, ErrorCode>;
@@ -169,8 +166,9 @@ impl CryptoEngine for DummyCryptoEngine {
     fn aes_gcm_decrypt(
         &self,
         _aes_gcm_param: &AesGcmParam,
-        _result: &AesGcmResult,
-    ) -> Result<crate::Vec<u8>, ErrorCode> {
+        _ciphertext: &[u8],
+        _tag: &[u8; AES_GCM_TAG_SIZE],
+    ) -> Result<SecretVec, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }

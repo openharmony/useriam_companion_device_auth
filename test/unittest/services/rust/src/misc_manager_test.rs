@@ -29,12 +29,13 @@ fn dummy_misc_manager_test() {
     log_i!("dummy_misc_manager_test start");
 
     let mut dummy_misc_manager = DummyMiscManager;
-    assert_eq!(dummy_misc_manager.get_distribute_key(Udid::default(), Udid::default()), Err(ErrorCode::GeneralError));
+    assert!(dummy_misc_manager.get_distribute_key(Udid::default(), Udid::default()) == Err(ErrorCode::GeneralError));
     assert_eq!(
-        dummy_misc_manager.set_local_key_pair(KeyPair::new(Vec::<u8>::new(), Vec::<u8>::new())),
+        dummy_misc_manager.set_local_key_pair(KeyPair::new(Vec::<u8>::new(), Vec::<u8>::new().into())),
         Err(ErrorCode::GeneralError)
     );
-    assert_eq!(dummy_misc_manager.get_local_key_pair(), Err(ErrorCode::GeneralError));
+    assert_eq!(dummy_misc_manager.sign_with_local_pri_key(b"data"), Err(ErrorCode::GeneralError));
+    assert_eq!(dummy_misc_manager.get_local_pub_key(), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_misc_manager.set_fwk_pub_key(Vec::<u8>::new()), Err(ErrorCode::GeneralError));
     assert_eq!(dummy_misc_manager.get_fwk_pub_key(), Err(ErrorCode::GeneralError));
 }

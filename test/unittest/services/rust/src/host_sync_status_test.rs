@@ -24,6 +24,7 @@ use crate::common::constants::*;
 const PROTOCOL_VERSION_1: u16 = 1;
 const ALL_CAPABILITIES: &[u16] =
     &[Capability::DelegateAuth as u16, Capability::TokenAuth as u16, Capability::ObtainToken as u16];
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
     DataArray1024Ffi, HostBeginCompanionCheckInputFfi, HostBeginCompanionCheckOutputFfi, HostEndCompanionCheckInputFfi,
     HostEndCompanionCheckOutputFfi,
@@ -33,13 +34,19 @@ use crate::request::jobs::common_message::SecCommonReply;
 use crate::request::status_sync::host_sync_status::HostDeviceSyncStatusRequest;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
-use crate::traits::db_manager::{CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
+use crate::traits::db_manager::{
+    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey,
+};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::ut_registry_guard;
 use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 
-fn create_valid_sync_reply_message(challenge: u64, companion_proof_protocol_list: &[u16], companion_capability_list: &[u16]) -> Vec<u8> {
+fn create_valid_sync_reply_message(
+    challenge: u64,
+    companion_proof_protocol_list: &[u16],
+    companion_capability_list: &[u16],
+) -> Vec<u8> {
     let mut encrypt_attribute = Attribute::new();
     encrypt_attribute.set_u64(AttributeKey::AttrHostChallenge, challenge);
     encrypt_attribute.set_u16_slice(AttributeKey::AttrProtocolList, companion_proof_protocol_list);
@@ -80,7 +87,7 @@ fn mock_set_crypto_engine() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 }
 
@@ -96,15 +103,15 @@ fn mock_expect_capability_rows(mock: &mut MockCompanionDeviceDbManager) {
 
 fn mock_set_companion_device_db_manager() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     mock_companion_device_db_manager.expect_update_device().returning(|| Ok(()));
@@ -213,15 +220,15 @@ fn host_sync_status_request_end_test_decode_sec_message_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     let update_device_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
@@ -319,15 +326,15 @@ fn host_sync_status_request_end_test_attribute_try_from_bytes_fail() {
     log_i!("host_sync_status_request_end_test_attribute_try_from_bytes_fail start");
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -335,7 +342,7 @@ fn host_sync_status_request_end_test_attribute_try_from_bytes_fail() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let input = HostBeginCompanionCheckInputFfi { request_id: 1, user_id: 0, ..Default::default() };
@@ -433,15 +440,15 @@ fn host_sync_status_request_end_test_success() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -473,15 +480,15 @@ fn host_sync_status_request_end_test_enrolled_protocol_mismatch() {
     let update_device_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
     let update_device_calls_in_mock = update_device_calls.clone();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| {
         // Binding enrolled at a protocol this build does not speak.
@@ -525,15 +532,15 @@ fn host_sync_status_request_end_test_untrusted_user_key_still_invalidates() {
     let update_device_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
     let update_device_calls_in_mock = update_device_calls.clone();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| {
         let mut device = create_mock_companion_device();
@@ -572,15 +579,15 @@ fn host_sync_status_request_end_test_get_device_fail() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::NotFound));
     mock_companion_device_db_manager.expect_update_device().returning(|| Ok(()));
@@ -613,15 +620,15 @@ fn host_sync_status_request_end_test_empty_companion_proof_protocol_list() {
     let update_device_calls = std::rc::Rc::new(std::cell::Cell::new(0u32));
     let update_device_calls_in_mock = update_device_calls.clone();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     mock_companion_device_db_manager.expect_update_device().returning(move || {
@@ -658,15 +665,15 @@ fn host_sync_status_request_end_test_duplicate_ids_are_set_equivalent() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -677,8 +684,7 @@ fn host_sync_status_request_end_test_duplicate_ids_are_set_equivalent() {
 
     let repeated_protocols = vec![PROTOCOL_VERSION_1, PROTOCOL_VERSION_1];
     let repeated_capabilities = [ALL_CAPABILITIES, ALL_CAPABILITIES].concat();
-    let sec_message =
-        create_valid_sync_reply_message(0, &repeated_protocols, &repeated_capabilities);
+    let sec_message = create_valid_sync_reply_message(0, &repeated_protocols, &repeated_capabilities);
     let end_input = HostEndCompanionCheckInputFfi {
         request_id: 1,
         template_id: 123,
@@ -694,8 +700,7 @@ fn host_sync_status_request_end_test_duplicate_ids_are_set_equivalent() {
 }
 
 #[test]
-fn host_sync_status_request_end_test_secure_protocol_not_supported()
-{
+fn host_sync_status_request_end_test_secure_protocol_not_supported() {
     let _guard = ut_registry_guard!();
     log_i!("host_sync_status_request_end_test_secure_protocol_not_supported start");
 
@@ -734,22 +739,19 @@ fn set_up_sync_db_mock(update_device_calls: std::rc::Rc<std::cell::Cell<u32>>) {
     set_up_sync_db_mock_with_device(create_mock_companion_device(), update_device_calls);
 }
 
-fn set_up_sync_db_mock_with_device(
-    device: CompanionDevice,
-    update_device_calls: std::rc::Rc<std::cell::Cell<u32>>,
-) {
+fn set_up_sync_db_mock_with_device(device: CompanionDevice, update_device_calls: std::rc::Rc<std::cell::Cell<u32>>) {
     mock_set_crypto_engine();
     let update_device_calls_in_mock = update_device_calls.clone();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(move || Ok(device.clone()));
     mock_companion_device_db_manager.expect_update_device().returning(move || {
@@ -887,15 +889,15 @@ fn host_sync_status_request_end_test_success_never_writes_capability_selection()
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_expect_capability_rows(&mut mock_companion_device_db_manager);
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -915,15 +917,15 @@ fn host_sync_status_request_end_test_multi_processor_sections_consistent() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
         let row = CompanionDeviceCapability {
             processor_type: ProcessorType::Default,
@@ -950,9 +952,7 @@ fn host_sync_status_request_end_test_no_device_capabilities() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager
-        .expect_read_device_capability_info()
-        .returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 

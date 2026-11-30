@@ -20,15 +20,17 @@ const FILE_ID: u16 = TestFileId::DefaultCompanionDeviceDbManagerTest as u16;
 const NON_DEFAULT_PROTOCOL_ID: u16 = 7;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
+use crate::common::secret::SecretVec;
 use crate::impls::default_companion_device_db_manager::{
-    COMPANION_DEVICE_DB, COMPANION_DEVICE_SIGN_PRI_KEY, CURRENT_VERSION, DefaultCompanionDeviceDbManager,
+    DefaultCompanionDeviceDbManager, COMPANION_DEVICE_DB, COMPANION_DEVICE_SIGN_PRI_KEY, CURRENT_VERSION,
 };
 use crate::log_i;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManager;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
 use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceCapability, CompanionDeviceSk,
-    CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey,
+    CompanionDevice, CompanionDeviceCapability, CompanionDeviceProfile, CompanionDeviceSignPriKey, CompanionDeviceSk,
+    CompanionDeviceToken, DeviceKey, UserInfo, UserKey,
 };
 use crate::traits::storage_io::{MockStorageIo, StorageIoRegistry};
 use crate::ut_registry_guard;
@@ -75,7 +77,7 @@ fn create_test_capability_info() -> Vec<CompanionDeviceCapability> {
 fn create_test_sk_info() -> Vec<CompanionDeviceSk> {
     vec![CompanionDeviceSk {
         processor_type: ProcessorType::Default,
-        sk: [0u8; SHARE_KEY_LEN],
+        sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
         kdf_algorithm: 1,
         aead_algorithm: 1,
         mac_algorithm: 1,
@@ -86,7 +88,7 @@ fn create_test_token_info(template_id: u64) -> CompanionDeviceToken {
     CompanionDeviceToken {
         template_id,
         processor_type: ProcessorType::Default,
-        token: [0u8; TOKEN_KEY_LEN],
+        token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
         atl: AuthTrustLevel::Atl3,
         expire_time: 1000,
         issue_time: 0,
@@ -594,7 +596,7 @@ fn default_companion_device_db_manager_get_token_test_success() {
     assert!(result.is_ok());
     let retrieved = result.unwrap();
     assert_eq!(retrieved.template_id, 123);
-    assert_eq!(retrieved.token, [0u8; TOKEN_KEY_LEN]);
+    assert!(retrieved.token == SecretBox::new([0u8; TOKEN_KEY_LEN]));
 }
 
 #[test]
@@ -605,7 +607,7 @@ fn default_companion_device_db_manager_get_token_test_not_found() {
     let manager = DefaultCompanionDeviceDbManager::new();
 
     let result = manager.get_token(999, ProcessorType::Default);
-    assert_eq!(result, Err(ErrorCode::NotFound));
+    assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
@@ -640,7 +642,7 @@ fn default_companion_device_db_manager_remove_token_test_not_found() {
     let mut manager = DefaultCompanionDeviceDbManager::new();
 
     let result = manager.remove_token(999, ProcessorType::Default);
-    assert_eq!(result, Err(ErrorCode::NotFound));
+    assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
@@ -662,12 +664,12 @@ fn default_companion_device_db_manager_update_token_test_success() {
     let _ = manager.add_token(&token_info);
 
     let mut updated_token = token_info.clone();
-    updated_token.token = [1u8; TOKEN_KEY_LEN];
+    updated_token.token = SecretBox::new([1u8; TOKEN_KEY_LEN]);
 
     let result = manager.update_token(&updated_token);
     assert!(result.is_ok());
     let retrieved = manager.get_token(123, ProcessorType::Default).unwrap();
-    assert_eq!(retrieved.token, [1u8; TOKEN_KEY_LEN]);
+    assert!(retrieved.token == SecretBox::new([1u8; TOKEN_KEY_LEN]));
 }
 
 #[test]
@@ -1615,7 +1617,7 @@ fn default_companion_device_db_manager_read_device_sk_test_empty() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -1629,7 +1631,7 @@ fn default_companion_device_db_manager_read_device_sk_test_storage_error() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -1643,7 +1645,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_vers
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1662,7 +1664,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_coun
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1682,7 +1684,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_type
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1703,7 +1705,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_type_conv
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::BadParam));
+    assert!(result == Err(ErrorCode::BadParam));
 }
 
 #[test]
@@ -1724,7 +1726,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_len(
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1746,7 +1748,7 @@ fn default_companion_device_db_manager_read_device_sk_test_deserialize_miss_sk()
 
     let manager = DefaultCompanionDeviceDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1930,20 +1932,20 @@ fn default_companion_device_db_manager_binding_signature_key_roundtrip_test() {
 
     let manager = DefaultCompanionDeviceDbManager::new();
     // host side persists the algorithm and the 32B private key only (no public key)
-    let key =
-        CompanionDeviceSignPriKey { alg_id: P256, pri_key: vec![0x77u8; BINDING_SIGNATURE_PRI_KEY_LEN] };
+    let key = CompanionDeviceSignPriKey {
+        alg_id: P256,
+        pri_key: SecretVec::from(vec![0x77u8; BINDING_SIGNATURE_PRI_KEY_LEN]),
+    };
 
     assert!(manager.write_device_binding_signature_key(0x1234, &key).is_ok());
     let read = manager.read_device_binding_signature_key(0x1234);
     assert!(read.is_ok());
     let read_key = read.unwrap();
     assert_eq!(read_key.alg_id, P256);
-    assert_eq!(read_key.pri_key, key.pri_key);
+    assert!(read_key.pri_key == key.pri_key);
 }
 
-fn mock_storage_io_capture_writes(
-    written: &std::rc::Rc<std::cell::RefCell<Vec<String>>>,
-) {
+fn mock_storage_io_capture_writes(written: &std::rc::Rc<std::cell::RefCell<Vec<String>>>) {
     let mut mock_storage_io = MockStorageIo::new();
     mock_storage_io.expect_write().returning({
         let written = written.clone();
@@ -1968,7 +1970,10 @@ fn default_companion_device_db_manager_add_device_binding_signature_key_test_wri
     mock_storage_io_capture_writes(&written);
 
     let mut manager = DefaultCompanionDeviceDbManager::new();
-    let key = CompanionDeviceSignPriKey { alg_id: P256, pri_key: vec![0x77u8; BINDING_SIGNATURE_PRI_KEY_LEN] };
+    let key = CompanionDeviceSignPriKey {
+        alg_id: P256,
+        pri_key: SecretVec::from(vec![0x77u8; BINDING_SIGNATURE_PRI_KEY_LEN]),
+    };
 
     let result = manager.add_device(
         &create_test_companion_device(0x1234, "device1", 100),

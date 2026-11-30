@@ -18,11 +18,11 @@ use crate::common::algorithm::{
     select_algorithms_by_priority,
 };
 use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel,
-    CHALLENGE_LEN, HKDF_SALT_SIZE, INVALID_SUB_PROFILE_ID, PROTOCOL_ID_INVALID, PROTOCOL_VERSION_1,
-    PROTOCOL_VERSION_2, intersect_lists_in_reference_order, validate_capability_list,
-    validate_protocol_list,
+    ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, CHALLENGE_LEN, HKDF_SALT_SIZE,
+    INVALID_SUB_PROFILE_ID, PROTOCOL_ID_INVALID, PROTOCOL_VERSION_1, PROTOCOL_VERSION_2,
+    intersect_lists_in_reference_order, validate_capability_list, validate_protocol_list,
 };
+use crate::common::secret::SecretBox32;
 use crate::entry::companion_device_auth_ffi::{
     CompanionInitKeyNegotiationInputFfi, DeviceKeyFfi, PersistedHostBindingStatusFfi, SelectedAlgorithmsFfi, UserKeyFfi,
 };
@@ -45,7 +45,8 @@ use crate::utils::{Attribute, AttributeKey};
 use crate::{log_e, log_i, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::CompanionEnroll as u16;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct KeyNegoParam {
     pub request_id: i32,
     pub companion_device_key: DeviceKey,
@@ -61,13 +62,8 @@ pub struct BindingParam {
     pub salt: [u8; HKDF_SALT_SIZE],
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct TokenInfo {
-    pub token: Vec<u8>,
-    pub atl: AuthTrustLevel,
-}
-
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDeviceEnrollRequest {
     pub secure_protocol_id: u16,
     pub companion_supported_protocol_list: Vec<u16>,
@@ -76,12 +72,13 @@ pub struct CompanionDeviceEnrollRequest {
     pub key_nego_param: KeyNegoParam,
     pub binding_param: BindingParam,
     pub session_key: Vec<u8>,
-    pub sk: Vec<u8>,
+    /// The agreed SK. `None` until `decode_sec_binding_request` has accepted the
+    /// host's binding request, so an unfinished request holds no placeholder SK.
+    pub sk: Option<SecretBox32>,
     pub binding_signature_pub_key: Vec<u8>,
     pub binding_signature_alg_id: u16,
     pub host_binding_signature_algo_list: Vec<u16>,
     pub binding_id: i32,
-    pub token_info: TokenInfo,
     pub host_algorithms: CryptoAlgorithms,
     pub selected_algorithms: SelectedAlgorithms,
     pub host_protocol_id_list: Vec<u16>,
@@ -132,12 +129,11 @@ impl CompanionDeviceEnrollRequest {
             },
             binding_param: BindingParam { public_key: Vec::new(), host_challenge: 0, salt: [0u8; HKDF_SALT_SIZE] },
             session_key: Vec::new(),
-            sk: Vec::new(),
+            sk: None,
             binding_signature_pub_key: Vec::new(),
             binding_signature_alg_id: 0,
             host_binding_signature_algo_list: Vec::new(),
             binding_id: 0,
-            token_info: TokenInfo { token: Vec::new(), atl: AuthTrustLevel::Atl0 },
             host_algorithms: CryptoAlgorithms::default(),
             selected_algorithms: SelectedAlgorithms {
                 ka_algorithm: 0,
@@ -180,19 +176,24 @@ impl CompanionDeviceEnrollRequest {
             &self.host_binding_signature_algo_list,
         )?;
         let key_pair = message_crypto::generate_key_pair(selected_algorithms.ka_algorithm).map_err(|e| p!(e))?;
-        self.key_nego_param.key_pair = Some(key_pair.clone());
+        let pub_key = key_pair.pub_key.clone();
+        self.key_nego_param.key_pair = Some(key_pair);
 
         let key_nego_reply = Box::new(SecKeyNegoReply {
             selected_algorithms,
             challenge: self.key_nego_param.companion_challenge,
-            pub_key: key_pair.pub_key.clone(),
+            pub_key,
         });
         let output = key_nego_reply.encode(ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?)?;
         self.selected_algorithms = selected_algorithms;
         Ok(output)
     }
 
-    fn init_device_info(&mut self) -> Result<(Box<HostBinding>, Box<HostBindingSk>), ErrorCode> {
+    pub(crate) fn init_device_info(&mut self) -> Result<(Box<HostBinding>, Box<HostBindingSk>), ErrorCode> {
+        let sk = self.sk.as_ref().ok_or_else(|| {
+            log_e!("sk is absent, the binding request has not been accepted");
+            ErrorCode::GeneralError
+        })?;
         let binding_id = HostBindingDbManagerRegistry::get().generate_unique_binding_id().map_err(|e| p!(e))?;
         let device_info = Box::new(HostBinding {
             binding_id,
@@ -214,10 +215,7 @@ impl CompanionDeviceEnrollRequest {
             kdf_algorithm: self.selected_algorithms.kdf_algorithm,
             aead_algorithm: self.selected_algorithms.aead_algorithm,
             mac_algorithm: self.selected_algorithms.mac_algorithm,
-            sk: self.sk.clone().try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
+            sk: sk.clone(),
         });
 
         Ok((device_info, sk_info))
@@ -240,9 +238,9 @@ impl CompanionDeviceEnrollRequest {
         let key_pair = self.get_key_pair()?;
         let sk = message_crypto::key_agreement(self.selected_algorithms.ka_algorithm, key_pair, &output.pub_key)
             .map_err(|e| {
-            log_e!("key agreement failed for processor_type: {:?}, result: {:?}", processor_type, e);
-            ErrorCode::GeneralError
-        })?;
+                log_e!("key agreement failed for processor_type: {:?}, result: {:?}", processor_type, e);
+                ErrorCode::GeneralError
+            })?;
 
         self.session_key =
             message_crypto::derive_session_key(self.selected_algorithms.kdf_algorithm, &output.salt, &sk)
@@ -346,7 +344,7 @@ impl CompanionDeviceEnrollRequest {
 
         self.binding_param.host_challenge = output.challenge;
         self.binding_param.salt = output.salt;
-        self.sk = sk;
+        self.sk = Some(sk);
         Ok(())
     }
 
@@ -392,41 +390,16 @@ impl CompanionDeviceEnrollRequest {
         Ok(output)
     }
 
-    fn decode_sec_token_issue(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
+    fn decode_sec_token_issue(&self, sec_message: &[u8]) -> Result<HostBindingToken, ErrorCode> {
         let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
-        let issue_token =
-            SecIssueToken::decrypt_issue_token(
-                sec_message,
-                processor_type,
-                &self.session_key,
-                self.selected_algorithms.aead_algorithm,
-            )?;
+        let issue_token = SecIssueToken::decrypt_issue_token(
+            sec_message,
+            processor_type,
+            &self.session_key,
+            self.selected_algorithms.aead_algorithm,
+        )?;
 
-        if issue_token.challenge != self.key_nego_param.companion_challenge {
-            log_e!("Challenge verification failed");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        self.token_info.token = issue_token.token.to_vec();
-        self.token_info.atl = AuthTrustLevel::try_from(issue_token.atl).map_err(|_| {
-            log_e!("Invalid ATL value: {}", issue_token.atl);
-            ErrorCode::GeneralError
-        })?;
-
-        Ok(())
-    }
-
-    fn store_token(&self) -> Result<(), ErrorCode> {
-        let token_info = HostBindingToken {
-            token: self.token_info.token.clone().try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
-            atl: self.token_info.atl,
-        };
-
-        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
-        Ok(())
+        issue_token.into_host_binding_token(self.key_nego_param.companion_challenge)
     }
 
     fn store_device_info(&mut self) -> Result<(HostBinding, Option<i32>), ErrorCode> {
@@ -514,10 +487,10 @@ impl Request for CompanionDeviceEnrollRequest {
             return Err(ErrorCode::GeneralError);
         }
 
-        self.decode_sec_token_issue(ffi_input.sec_message.as_slice()?)?;
-        self.store_token()?;
+        let token_info = self.decode_sec_token_issue(ffi_input.sec_message.as_slice()?)?;
+        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
         host_binding_db_helper::update_host_binding_last_used_time(self.binding_id)?;
-        ffi_output.atl = self.token_info.atl as i32;
+        ffi_output.atl = token_info.atl as i32;
         ffi_output.esl = ExecutorSecurityLevel::Esl3 as i32;
         Ok(())
     }

@@ -42,7 +42,6 @@ pub struct CompanionDeviceObtainTokenRequest {
     pub binding_id: i32,
     pub secure_protocol_id: u16,
     pub obtain_param: ObtainParam,
-    pub token: Vec<u8>,
     pub companion_challenge: u64,
     pub atl: AuthTrustLevel,
     pub session_key: Vec<u8>,
@@ -63,7 +62,6 @@ impl CompanionDeviceObtainTokenRequest {
             binding_id: input.binding_id,
             secure_protocol_id: input.secure_protocol_id,
             obtain_param: ObtainParam { salt: [0u8; HKDF_SALT_SIZE], host_challenge: 0 },
-            token: Vec::new(),
             companion_challenge: u64::from_ne_bytes(challenge),
             atl: AuthTrustLevel::Atl0,
             session_key: Vec::new(),
@@ -115,36 +113,12 @@ impl CompanionDeviceObtainTokenRequest {
         Ok(output)
     }
 
-    fn parse_obtain_token_reply(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
+    fn parse_obtain_token_reply(&self, sec_message: &[u8]) -> Result<HostBindingToken, ErrorCode> {
         let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
         let issue_token =
             SecIssueToken::decrypt_issue_token(sec_message, processor_type, &self.session_key, self.aead_algorithm)?;
 
-        if issue_token.challenge != self.companion_challenge {
-            log_e!("Challenge verification failed");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        self.token = issue_token.token.to_vec();
-        self.atl = AuthTrustLevel::try_from(issue_token.atl).map_err(|_| {
-            log_e!("Invalid ATL value: {}", issue_token.atl);
-            ErrorCode::GeneralError
-        })?;
-
-        Ok(())
-    }
-
-    fn store_token(&self) -> Result<(), ErrorCode> {
-        let token_info = HostBindingToken {
-            token: self.token.clone().try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
-            atl: self.atl,
-        };
-
-        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
-        Ok(())
+        issue_token.into_host_binding_token(self.companion_challenge)
     }
 }
 
@@ -182,8 +156,8 @@ impl Request for CompanionDeviceObtainTokenRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.parse_obtain_token_reply(ffi_input.sec_message.as_slice()?)?;
-        self.store_token()?;
+        let token_info = self.parse_obtain_token_reply(ffi_input.sec_message.as_slice()?)?;
+        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
 
         *ffi_output = CompanionEndObtainTokenOutputFfi::default();
         Ok(())

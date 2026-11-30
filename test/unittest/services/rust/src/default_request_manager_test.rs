@@ -18,9 +18,8 @@ const FILE_ID: u16 = TestFileId::DefaultRequestManagerTest as u16;
 
 use crate::common::constants::*;
 use crate::entry::companion_device_auth_ffi::{
-    BindingSignatureProofFfi,
-    CompanionProcessCheckInputFfi, DataArray1024Ffi, DataArray32Ffi, HostGetInitKeyNegotiationInputFfi,
-    Uint16Array64Ffi, SALT_LEN_FFI,
+    BindingSignatureProofFfi, CompanionProcessCheckInputFfi, DataArray32Ffi,
+    HostGetInitKeyNegotiationInputFfi, Uint16Array64Ffi, SALT_LEN_FFI,
 };
 use crate::impls::default_request_manager::DefaultRequestManager;
 use crate::log_i;

@@ -17,11 +17,11 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionDeviceDbManagerTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::log_i;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManager, DummyCompanionDeviceDbManager};
 use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, CompanionDeviceProfile,
-    CompanionDeviceToken,
+    CompanionDevice, CompanionDeviceCapability, CompanionDeviceProfile, CompanionDeviceSk, CompanionDeviceToken,
     DeviceKey, UserInfo, UserKey,
 };
 use crate::ut_registry_guard;
@@ -57,7 +57,7 @@ fn create_mock_companion_device_token() -> CompanionDeviceToken {
     CompanionDeviceToken {
         template_id: 0,
         processor_type: ProcessorType::Default,
-        token: [0u8; TOKEN_KEY_LEN],
+        token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
         atl: AuthTrustLevel::Atl0,
         expire_time: 0,
         issue_time: 0,

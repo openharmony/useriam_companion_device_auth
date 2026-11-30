@@ -17,6 +17,7 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostBindingDbHelperTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::jobs::host_binding_db_helper::{add_host_binding, update_host_binding_last_used_time};
 use crate::log_i;
 use crate::traits::db_manager::{DeviceKey, HostBinding, HostBindingSignaturePubKey, HostBindingSk, UserInfo, UserKey};
@@ -54,7 +55,7 @@ fn add_host_binding_test() {
 
     let device_info = create_mock_host_binding(456);
     let sk_info = HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
+        sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
         kdf_algorithm: 1,
         aead_algorithm: 1,
         mac_algorithm: 1,
@@ -79,15 +80,13 @@ fn add_host_binding_test_signature_key_write_fail_rolls_back() {
 
     let device_info = create_mock_host_binding(456);
     let sk_info = HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
+        sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
         kdf_algorithm: 1,
         aead_algorithm: 1,
         mac_algorithm: 1,
     };
-    let binding_signature_key = HostBindingSignaturePubKey {
-        alg_id: P256,
-        pub_key: vec![0x04u8; BINDING_SIGNATURE_PUB_KEY_LEN],
-    };
+    let binding_signature_key =
+        HostBindingSignaturePubKey { alg_id: P256, pub_key: vec![0x04u8; BINDING_SIGNATURE_PUB_KEY_LEN] };
 
     let result = add_host_binding(&device_info, &sk_info, Some(&binding_signature_key));
     assert_eq!(result, Err(ErrorCode::GeneralError));

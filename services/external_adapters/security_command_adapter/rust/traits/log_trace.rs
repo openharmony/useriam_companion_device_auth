@@ -33,6 +33,7 @@ pub enum RustFileId {
     Constants = 0x0220,
     Types = 0x0221,
     Algorithm = 0x0222,
+    Secret = 0x0223,
     // impls/
     DefaultCompanionDeviceDbManager = 0x0230,
     DefaultHostBindingDbManager = 0x0231,
@@ -146,6 +147,7 @@ pub enum TestFileId {
     AuthTokenTest = 0x032F,
     BindingSignatureCryptoTest = 0x0330,
     BindingChallengePoolTest = 0x0331,
+    SecretTest = 0x0332,
 }
 
 /// Map a file_id back to its short filename for log output.
@@ -161,6 +163,7 @@ pub fn file_id_to_name(file_id: u16) -> &'static str {
         0x0220 => "constants.rs",
         0x0221 => "types.rs",
         0x0222 => "algorithm.rs",
+        0x0223 => "secret.rs",
         // impls/ — Default*DbManager .. HilogLogger
         0x0230 => "default_companion_device_db_manager.rs",
         0x0231 => "default_host_binding_db_manager.rs",
@@ -279,6 +282,7 @@ fn test_file_id_to_name(file_id: u16) -> &'static str {
         0x032F => "auth_token_test.rs",
         0x0330 => "binding_signature_crypto_test.rs",
         0x0331 => "binding_challenge_pool_test.rs",
+        0x0332 => "secret_test.rs",
         _ => "unknown",
     }
 }

@@ -22,37 +22,36 @@ use crate::common::constants::{
 };
 use crate::entry::companion_device_auth_ffi::{
     BindingSignatureProofFfi, CompanionBeginAddHostBindingInputFfi, CompanionBeginAddHostBindingOutputFfi,
-    CompanionBeginDelegateAuthInputFfi,
-    CompanionBeginDelegateAuthOutputFfi, CompanionBeginObtainTokenInputFfi, CompanionBeginObtainTokenOutputFfi,
-    CompanionCancelIssueTokenInputFfi, CompanionCancelIssueTokenOutputFfi, CompanionCancelObtainTokenInputFfi,
-    CompanionCancelObtainTokenOutputFfi, CompanionEndAddHostBindingInputFfi, CompanionEndAddHostBindingOutputFfi,
-    CompanionEndDelegateAuthInputFfi, CompanionEndDelegateAuthOutputFfi, CompanionEndObtainTokenInputFfi,
-    CompanionEndObtainTokenOutputFfi, CompanionGenerateBindingSignatureChallengeInputFfi,
-    CompanionGenerateBindingSignatureChallengeOutputFfi, CompanionGetPersistedStatusInputFfi,
-    CompanionGetPersistedStatusOutputFfi, CompanionInitKeyNegotiationInputFfi, CompanionInitKeyNegotiationOutputFfi,
-    CompanionPreIssueTokenInputFfi, CompanionPreIssueTokenOutputFfi, CompanionProcessCheckInputFfi,
-    CompanionProcessCheckOutputFfi, CompanionProcessIssueTokenInputFfi, CompanionProcessIssueTokenOutputFfi,
-    CompanionProcessTokenAuthInputFfi, CompanionProcessTokenAuthOutputFfi, CompanionPurgeBindingSignatureChallengeInputFfi,
-    CompanionPurgeBindingSignatureChallengeOutputFfi, CompanionRemoveHostBindingInputFfi,
-    CompanionRemoveHostBindingOutputFfi, CompanionRevokeTokenInputFfi, CompanionRevokeTokenOutputFfi,
-    DataArray128Ffi, DataArray1024Ffi, DataArray256Ffi,
-    DeviceKeyFfi, GetExecutorInfoInputFfi, GetExecutorInfoOutputFfi, HostBeginAddCompanionInputFfi,
-    HostBeginAddCompanionOutputFfi, HostBeginCompanionCheckInputFfi, HostBeginCompanionCheckOutputFfi,
-    HostBeginDelegateAuthInputFfi, HostBeginDelegateAuthOutputFfi, HostBeginIssueTokenInputFfi,
-    HostBeginIssueTokenOutputFfi, HostBeginTokenAuthInputFfi, HostBeginTokenAuthOutputFfi, HostBindingSignInputFfi,
-    HostBindingSignOutputFfi, HostCancelAddCompanionInputFfi, HostCancelAddCompanionOutputFfi,
-    HostCancelCompanionCheckInputFfi, HostCancelCompanionCheckOutputFfi, HostCancelDelegateAuthInputFfi,
-    HostCancelDelegateAuthOutputFfi, HostCancelIssueTokenInputFfi, HostCancelIssueTokenOutputFfi,
-    HostCancelObtainTokenInputFfi, HostCancelObtainTokenOutputFfi, HostCheckTemplateEnrolledInputFfi,
-    HostCheckTemplateEnrolledOutputFfi, HostEndAddCompanionInputFfi, HostEndAddCompanionOutputFfi,
-    HostEndCompanionCheckInputFfi, HostEndCompanionCheckOutputFfi, HostEndDelegateAuthInputFfi,
-    HostEndDelegateAuthOutputFfi, HostEndIssueTokenInputFfi, HostEndIssueTokenOutputFfi, HostEndTokenAuthInputFfi,
-    HostEndTokenAuthOutputFfi, HostGetInitKeyNegotiationInputFfi, HostGetInitKeyNegotiationOutputFfi,
-    HostGetPersistedStatusInputFfi, HostGetPersistedStatusOutputFfi, HostPreIssueTokenInputFfi,
-    HostPreIssueTokenOutputFfi, HostProcessObtainTokenInputFfi, HostProcessObtainTokenOutputFfi,
-    HostProcessPreObtainTokenInputFfi, HostProcessPreObtainTokenOutputFfi, HostRefreshTokenInputFfi,
-    HostRefreshTokenOutputFfi, HostRegisterFinishInputFfi, HostRegisterFinishOutputFfi, HostRemoveCompanionInputFfi,
-    HostRemoveCompanionOutputFfi, HostRevokeTokenInputFfi, HostRevokeTokenOutputFfi, HostSetCompanionInvalidInputFfi,
+    CompanionBeginDelegateAuthInputFfi, CompanionBeginDelegateAuthOutputFfi, CompanionBeginObtainTokenInputFfi,
+    CompanionBeginObtainTokenOutputFfi, CompanionCancelIssueTokenInputFfi, CompanionCancelIssueTokenOutputFfi,
+    CompanionCancelObtainTokenInputFfi, CompanionCancelObtainTokenOutputFfi, CompanionEndAddHostBindingInputFfi,
+    CompanionEndAddHostBindingOutputFfi, CompanionEndDelegateAuthInputFfi, CompanionEndDelegateAuthOutputFfi,
+    CompanionEndObtainTokenInputFfi, CompanionEndObtainTokenOutputFfi,
+    CompanionGenerateBindingSignatureChallengeInputFfi, CompanionGenerateBindingSignatureChallengeOutputFfi,
+    CompanionGetPersistedStatusInputFfi, CompanionGetPersistedStatusOutputFfi, CompanionInitKeyNegotiationInputFfi,
+    CompanionInitKeyNegotiationOutputFfi, CompanionPreIssueTokenInputFfi, CompanionPreIssueTokenOutputFfi,
+    CompanionProcessCheckInputFfi, CompanionProcessCheckOutputFfi, CompanionProcessIssueTokenInputFfi,
+    CompanionProcessIssueTokenOutputFfi, CompanionProcessTokenAuthInputFfi, CompanionProcessTokenAuthOutputFfi,
+    CompanionPurgeBindingSignatureChallengeInputFfi, CompanionPurgeBindingSignatureChallengeOutputFfi,
+    CompanionRemoveHostBindingInputFfi, CompanionRemoveHostBindingOutputFfi, CompanionRevokeTokenInputFfi,
+    CompanionRevokeTokenOutputFfi, DataArray1024Ffi, DataArray128Ffi, DataArray256Ffi, DeviceKeyFfi,
+    GetExecutorInfoInputFfi, GetExecutorInfoOutputFfi, HostBeginAddCompanionInputFfi, HostBeginAddCompanionOutputFfi,
+    HostBeginCompanionCheckInputFfi, HostBeginCompanionCheckOutputFfi, HostBeginDelegateAuthInputFfi,
+    HostBeginDelegateAuthOutputFfi, HostBeginIssueTokenInputFfi, HostBeginIssueTokenOutputFfi,
+    HostBeginTokenAuthInputFfi, HostBeginTokenAuthOutputFfi, HostBindingSignInputFfi, HostBindingSignOutputFfi,
+    HostCancelAddCompanionInputFfi, HostCancelAddCompanionOutputFfi, HostCancelCompanionCheckInputFfi,
+    HostCancelCompanionCheckOutputFfi, HostCancelDelegateAuthInputFfi, HostCancelDelegateAuthOutputFfi,
+    HostCancelIssueTokenInputFfi, HostCancelIssueTokenOutputFfi, HostCancelObtainTokenInputFfi,
+    HostCancelObtainTokenOutputFfi, HostCheckTemplateEnrolledInputFfi, HostCheckTemplateEnrolledOutputFfi,
+    HostEndAddCompanionInputFfi, HostEndAddCompanionOutputFfi, HostEndCompanionCheckInputFfi,
+    HostEndCompanionCheckOutputFfi, HostEndDelegateAuthInputFfi, HostEndDelegateAuthOutputFfi,
+    HostEndIssueTokenInputFfi, HostEndIssueTokenOutputFfi, HostEndTokenAuthInputFfi, HostEndTokenAuthOutputFfi,
+    HostGetInitKeyNegotiationInputFfi, HostGetInitKeyNegotiationOutputFfi, HostGetPersistedStatusInputFfi,
+    HostGetPersistedStatusOutputFfi, HostPreIssueTokenInputFfi, HostPreIssueTokenOutputFfi,
+    HostProcessObtainTokenInputFfi, HostProcessObtainTokenOutputFfi, HostProcessPreObtainTokenInputFfi,
+    HostProcessPreObtainTokenOutputFfi, HostRefreshTokenInputFfi, HostRefreshTokenOutputFfi,
+    HostRegisterFinishInputFfi, HostRegisterFinishOutputFfi, HostRemoveCompanionInputFfi, HostRemoveCompanionOutputFfi,
+    HostRevokeTokenInputFfi, HostRevokeTokenOutputFfi, HostSetCompanionInvalidInputFfi,
     HostSetCompanionInvalidOutputFfi, HostUpdateCompanionEnabledBusinessIdsInputFfi,
     HostUpdateCompanionEnabledBusinessIdsOutputFfi, HostUpdateCompanionStatusInputFfi,
     HostUpdateCompanionStatusOutputFfi, InitInputFfi, InitOutputFfi, Int32Array64Ffi, PersistedCompanionStatusFfi,
@@ -101,11 +100,11 @@ pub fn get_executor_info(
     _input: &GetExecutorInfoInputFfi,
     output: &mut GetExecutorInfoOutputFfi,
 ) -> Result<(), ErrorCode> {
-    let key_pair = MiscManagerRegistry::get_mut().get_local_key_pair().map_err(|e| p!(e))?;
+    let pub_key = MiscManagerRegistry::get().get_local_pub_key().map_err(|e| p!(e))?;
 
     output.esl = ExecutorSecurityLevel::Esl3 as i32;
     output.max_template_acl = LOCAL_EXECUTOR_MAX_ACL as i32;
-    output.public_key = key_pair.pub_key.clone().try_into().map_err(|e| p!(e))?;
+    output.public_key = pub_key.try_into().map_err(|e| p!(e))?;
     Ok(())
 }
 
@@ -543,12 +542,11 @@ pub fn companion_get_persisted_status(
     let mut binding_status_list: Vec<PersistedHostBindingStatusFfi> = Vec::new();
     let user_id = input.user_key.user_id;
     let sub_profile_id = input.user_key.sub_profile_id;
-    let device_info_list = HostBindingDbManagerRegistry::get().get_device_list(Box::new(
-        move |device_info: &HostBinding| {
+    let device_info_list =
+        HostBindingDbManagerRegistry::get().get_device_list(Box::new(move |device_info: &HostBinding| {
             device_info.user_info.user_key.user_id == user_id
                 && device_info.user_info.user_key.sub_profile_id == sub_profile_id
-        },
-    ));
+        }));
     for device_info in device_info_list {
         let binding_status = PersistedHostBindingStatusFfi {
             binding_id: device_info.binding_id,

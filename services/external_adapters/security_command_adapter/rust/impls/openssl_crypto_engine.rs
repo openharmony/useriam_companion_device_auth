@@ -14,8 +14,10 @@
  */
 
 use crate::common::constants::{
-    ErrorCode, BINDING_SIGNATURE_PRI_KEY_LEN, BINDING_SIGNATURE_P256_DER_MAX_LEN, BINDING_SIGNATURE_PUB_KEY_LEN,
+    AES_GCM_TAG_SIZE, ErrorCode, BINDING_SIGNATURE_PRI_KEY_LEN, BINDING_SIGNATURE_P256_DER_MAX_LEN,
+    BINDING_SIGNATURE_PUB_KEY_LEN,
 };
+use crate::common::secret::SecretVec;
 use crate::log_e;
 use crate::traits::crypto_engine::{AesGcmParam, AesGcmResult, CryptoEngine, KeyPair};
 use crate::vec;
@@ -23,7 +25,7 @@ use crate::Vec;
 
 use crate::traits::log_trace::RustFileId;
 use core::cmp::Ordering;
-use openssl::bn::BigNumContext;
+use openssl::bn::{BigNumContext, BigNumRef};
 use openssl::derive::Deriver;
 use openssl::ec::{EcGroup, EcKey, EcPoint};
 use openssl::hash::{hash, MessageDigest};
@@ -69,6 +71,14 @@ fn check_p256_pub_key(pub_key: &[u8]) -> Result<(), ErrorCode> {
     Ok(())
 }
 
+pub(crate) fn export_p256_pri_key(scalar: &BigNumRef) -> Result<SecretVec, ErrorCode> {
+    let bytes = scalar.to_vec_padded(BINDING_SIGNATURE_PRI_KEY_LEN as i32).map_err(|e| {
+        log_e!("Failed to serialize P-256 private key: {}", e);
+        ErrorCode::GeneralError
+    })?;
+    Ok(SecretVec::from(bytes))
+}
+
 impl CryptoEngine for OpenSSLCryptoEngine {
     fn generate_ed25519_key_pair(&self) -> Result<KeyPair, ErrorCode> {
         let pkey = PKey::generate_ed25519().map_err(|e| {
@@ -76,15 +86,15 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             ErrorCode::GeneralError
         })?;
 
-        let pri_key = pkey.raw_private_key().map_err(|e| {
-            log_e!("Failed to serialize private key: {}", e);
-            ErrorCode::GeneralError
-        })?;
-
         let pub_key = pkey.raw_public_key().map_err(|e| {
             log_e!("Failed to serialize public key: {}", e);
             ErrorCode::GeneralError
         })?;
+
+        let pri_key = SecretVec::from(pkey.raw_private_key().map_err(|e| {
+            log_e!("Failed to serialize private key: {}", e);
+            ErrorCode::GeneralError
+        })?);
 
         Ok(KeyPair::new(pub_key, pri_key))
     }
@@ -148,13 +158,7 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             ErrorCode::GeneralError
         })?;
 
-        let scalar = ec_key.private_key().to_vec();
-        if scalar.len() > BINDING_SIGNATURE_PRI_KEY_LEN || scalar.is_empty() {
-            log_e!("Invalid P-256 private key length: {}", scalar.len());
-            return Err(ErrorCode::GeneralError);
-        }
-        let mut pri_key = vec![0u8; BINDING_SIGNATURE_PRI_KEY_LEN];
-        pri_key[BINDING_SIGNATURE_PRI_KEY_LEN - scalar.len()..].copy_from_slice(&scalar);
+        let pri_key = export_p256_pri_key(ec_key.private_key())?;
 
         let mut ctx = BigNumContext::new().map_err(|e| {
             log_e!("Failed to create BigNum context: {}", e);
@@ -185,7 +189,11 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             log_e!("Failed to create EC group for P-256: {}", e);
             ErrorCode::GeneralError
         })?;
-        let priv_bn = openssl::bn::BigNum::from_slice(pri_key).map_err(|e| {
+        let mut priv_bn = openssl::bn::BigNum::new_secure().map_err(|e| {
+            log_e!("Failed to create secure BigNum for private key: {}", e);
+            ErrorCode::GeneralError
+        })?;
+        priv_bn.copy_from_slice(pri_key).map_err(|e| {
             log_e!("Failed to parse private key from bytes: {}", e);
             ErrorCode::GeneralError
         })?;
@@ -367,13 +375,16 @@ impl CryptoEngine for OpenSSLCryptoEngine {
         Ok(AesGcmResult::new(ciphertext, tag))
     }
 
-    fn aes_gcm_decrypt(&self, aes_gcm_param: &AesGcmParam, result: &AesGcmResult) -> Result<Vec<u8>, ErrorCode> {
+    fn aes_gcm_decrypt(
+        &self,
+        aes_gcm_param: &AesGcmParam,
+        ciphertext: &[u8],
+        tag: &[u8; AES_GCM_TAG_SIZE],
+    ) -> Result<SecretVec, ErrorCode> {
         if aes_gcm_param.key.len() != 32 {
             log_e!("AES-GCM key must be 256 bits (32 bytes)");
             return Err(ErrorCode::BadParam);
         }
-
-        let tag = &result.authentication_tag;
 
         let cipher = Cipher::aes_256_gcm();
         let mut crypter =
@@ -392,9 +403,8 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             ErrorCode::GeneralError
         })?;
 
-        let ciphertext = &result.ciphertext;
-        let mut plaintext = vec![0; ciphertext.len() + cipher.block_size()];
-        let count = crypter.update(ciphertext, &mut plaintext).map_err(|e| {
+        let mut plaintext = SecretVec::from(vec![0; ciphertext.len() + cipher.block_size()]);
+        let count = crypter.update(ciphertext, plaintext.as_mut_slice()).map_err(|e| {
             log_e!("Failed to decrypt data: {}", e);
             ErrorCode::GeneralError
         })?;
@@ -478,15 +488,15 @@ impl CryptoEngine for OpenSSLCryptoEngine {
             ErrorCode::GeneralError
         })?;
 
-        let pri_key = pkey.raw_private_key().map_err(|e| {
-            log_e!("Failed to serialize private key: {}", e);
-            ErrorCode::GeneralError
-        })?;
-
         let pub_key = pkey.raw_public_key().map_err(|e| {
             log_e!("Failed to serialize public key: {}", e);
             ErrorCode::GeneralError
         })?;
+
+        let pri_key = SecretVec::from(pkey.raw_private_key().map_err(|e| {
+            log_e!("Failed to serialize private key: {}", e);
+            ErrorCode::GeneralError
+        })?);
 
         if pub_key.len() != 32 || pri_key.len() != 32 {
             log_e!("Invalid key length: pub={}, pri={}", pub_key.len(), pri_key.len());

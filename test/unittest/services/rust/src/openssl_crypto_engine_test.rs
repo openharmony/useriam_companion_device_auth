@@ -17,10 +17,11 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::OpensslCryptoEngineTest as u16;
 
 use crate::common::constants::*;
-use crate::impls::openssl_crypto_engine::OpenSSLCryptoEngine;
+use crate::impls::openssl_crypto_engine::{export_p256_pri_key, OpenSSLCryptoEngine};
 use crate::log_i;
 use crate::traits::crypto_engine::{AesGcmParam, AesGcmResult, CryptoEngine};
 use crate::ut_registry_guard;
+use openssl::bn::BigNum;
 
 #[test]
 fn openssl_crypto_engine_generate_ed25519_key_pair_test_success() {
@@ -177,7 +178,7 @@ fn openssl_crypto_engine_aes_gcm_encrypt_test_invalid_key_length() {
     let param = AesGcmParam { key: vec![0u8; 16], iv: [0u8; AES_GCM_IV_SIZE], aad: vec![0u8; 16] };
 
     let result = engine.aes_gcm_encrypt(plaintext, &param);
-    assert_eq!(result, Err(ErrorCode::BadParam));
+    assert!(result == Err(ErrorCode::BadParam));
 }
 
 #[test]
@@ -190,10 +191,22 @@ fn openssl_crypto_engine_aes_gcm_decrypt_test_success() {
     let param = AesGcmParam { key: vec![0u8; 32], iv: [0u8; AES_GCM_IV_SIZE], aad: vec![0u8; 16] };
 
     let gcm_result = engine.aes_gcm_encrypt(plaintext, &param).unwrap();
-    let decrypted = engine.aes_gcm_decrypt(&param, &gcm_result);
+    let decrypted = engine.aes_gcm_decrypt(&param, &gcm_result.ciphertext, &gcm_result.authentication_tag);
 
     assert!(decrypted.is_ok());
-    assert_eq!(decrypted.unwrap(), plaintext);
+    assert!(decrypted.unwrap().as_slice() == *plaintext);
+}
+
+#[test]
+fn openssl_crypto_engine_aes_gcm_decrypt_test_empty_plaintext() {
+    let _guard = ut_registry_guard!();
+    let engine = OpenSSLCryptoEngine::new();
+    let param = AesGcmParam { key: vec![0u8; 32], iv: [0u8; AES_GCM_IV_SIZE], aad: vec![0u8; 16] };
+
+    let gcm_result = engine.aes_gcm_encrypt(&[], &param).unwrap();
+    let decrypted = engine.aes_gcm_decrypt(&param, &gcm_result.ciphertext, &gcm_result.authentication_tag).unwrap();
+
+    assert_eq!(decrypted.len(), 0);
 }
 
 #[test]
@@ -205,8 +218,9 @@ fn openssl_crypto_engine_aes_gcm_decrypt_test_invalid_key_length() {
     let param = AesGcmParam { key: vec![0u8; 16], iv: [0u8; AES_GCM_IV_SIZE], aad: vec![0u8; 16] };
     let gcm_result = AesGcmResult { ciphertext: vec![0u8; 32], authentication_tag: [0u8; 16] };
 
-    let result = engine.aes_gcm_decrypt(&param, &gcm_result);
-    assert_eq!(result, Err(ErrorCode::BadParam));
+    let result = engine.aes_gcm_decrypt(&param, &gcm_result.ciphertext, &gcm_result.authentication_tag);
+    // matches! instead of assert_eq!: the Ok type has no Debug on purpose.
+    assert!(matches!(result, Err(ErrorCode::BadParam)));
 }
 
 #[test]
@@ -221,8 +235,8 @@ fn openssl_crypto_engine_aes_gcm_decrypt_test_wrong_tag() {
     let mut gcm_result = engine.aes_gcm_encrypt(plaintext, &param).unwrap();
     gcm_result.authentication_tag = [0xFFu8; 16];
 
-    let result = engine.aes_gcm_decrypt(&param, &gcm_result);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    let result = engine.aes_gcm_decrypt(&param, &gcm_result.ciphertext, &gcm_result.authentication_tag);
+    assert!(matches!(result, Err(ErrorCode::GeneralError)));
 }
 
 #[test]
@@ -238,8 +252,8 @@ fn openssl_crypto_engine_aes_gcm_decrypt_test_wrong_key() {
 
     let wrong_param = AesGcmParam { key: vec![1u8; 32], iv: [0u8; AES_GCM_IV_SIZE], aad: vec![0u8; 16] };
 
-    let result = engine.aes_gcm_decrypt(&wrong_param, &gcm_result);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    let result = engine.aes_gcm_decrypt(&wrong_param, &gcm_result.ciphertext, &gcm_result.authentication_tag);
+    assert!(matches!(result, Err(ErrorCode::GeneralError)));
 }
 
 #[test]
@@ -322,8 +336,28 @@ fn openssl_crypto_engine_generate_p256_key_pair_test_unique() {
     let engine = OpenSSLCryptoEngine::new();
     let key_pair1 = engine.generate_p256_key_pair().unwrap();
     let key_pair2 = engine.generate_p256_key_pair().unwrap();
-    assert_ne!(key_pair1.pri_key, key_pair2.pri_key);
+    assert!(key_pair1.pri_key != key_pair2.pri_key);
     assert_ne!(key_pair1.pub_key, key_pair2.pub_key);
+}
+
+// Generated keys rarely have short scalars, so cover padding deterministically.
+#[test]
+fn openssl_crypto_engine_export_p256_pri_key_test_left_pads_short_scalar() {
+    let _guard = ut_registry_guard!();
+    // d = 0x1234: the significant bytes sit at the end of the fixed-width key
+    let pri_key = export_p256_pri_key(&BigNum::from_hex_str("1234").unwrap()).unwrap();
+    let mut expected = vec![0u8; BINDING_SIGNATURE_PRI_KEY_LEN];
+    expected[BINDING_SIGNATURE_PRI_KEY_LEN - 2..].copy_from_slice(&[0x12, 0x34]);
+    assert!(pri_key.as_slice() == expected.as_slice());
+
+    // d = 1 is padded to the full width as well
+    let pri_key = export_p256_pri_key(&BigNum::from_u32(1).unwrap()).unwrap();
+    assert_eq!(pri_key.len(), BINDING_SIGNATURE_PRI_KEY_LEN);
+    assert_eq!(pri_key.last(), Some(&1));
+
+    // a scalar wider than the key is refused rather than truncated
+    let too_wide = BigNum::from_hex_str(&"ff".repeat(BINDING_SIGNATURE_PRI_KEY_LEN + 1)).unwrap();
+    assert!(export_p256_pri_key(&too_wide).is_err());
 }
 
 #[test]
@@ -383,10 +417,7 @@ fn openssl_crypto_engine_p256_ecdsa_verify_test_tampered() {
     let mut signature = engine.p256_ecdsa_sign(&key_pair.pri_key, data).unwrap();
 
     // tampered message fails
-    assert_eq!(
-        engine.p256_ecdsa_verify(&key_pair.pub_key, b"payload2", &signature),
-        Err(ErrorCode::GeneralError)
-    );
+    assert_eq!(engine.p256_ecdsa_verify(&key_pair.pub_key, b"payload2", &signature), Err(ErrorCode::GeneralError));
 
     // tampered signature body fails
     let last = signature.len() - 1;
@@ -443,10 +474,7 @@ fn openssl_crypto_engine_p256_ecdsa_sign_test_zero_scalar() {
     log_i!("openssl_crypto_engine_p256_ecdsa_sign_test_zero_scalar start");
 
     let engine = OpenSSLCryptoEngine::new();
-    assert_eq!(
-        engine.p256_ecdsa_sign(&[0u8; BINDING_SIGNATURE_PRI_KEY_LEN], &[1, 2, 3]),
-        Err(ErrorCode::BadParam)
-    );
+    assert_eq!(engine.p256_ecdsa_sign(&[0u8; BINDING_SIGNATURE_PRI_KEY_LEN], &[1, 2, 3]), Err(ErrorCode::BadParam));
 }
 
 #[test]
@@ -455,9 +483,8 @@ fn openssl_crypto_engine_p256_ecdsa_sign_test_scalar_out_of_range() {
     log_i!("openssl_crypto_engine_p256_ecdsa_sign_test_scalar_out_of_range start");
 
     const P256_ORDER_N: [u8; BINDING_SIGNATURE_PRI_KEY_LEN] = [
-        0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-        0xFF, 0xBC, 0xE6, 0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84, 0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63,
-        0x25, 0x51,
+        0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBC, 0xE6,
+        0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84, 0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x51,
     ];
 
     let engine = OpenSSLCryptoEngine::new();

@@ -14,9 +14,9 @@
  */
 
 use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, SHARE_KEY_LEN,
-    TOKEN_KEY_LEN, is_valid_device_id_type,
+    AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, is_valid_device_id_type,
 };
+use crate::common::secret::{SecretBox32, SecretVec};
 use crate::entry::companion_device_auth_ffi::DeviceKeyFfi;
 use crate::log_e;
 use crate::traits::log_trace::RustFileId;
@@ -64,13 +64,13 @@ pub struct UserKey {
 }
 
 // Host Binding Db
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostBindingSk {
     pub kdf_algorithm: u16,
     pub aead_algorithm: u16,
     pub mac_algorithm: u16,
-    pub sk: [u8; SHARE_KEY_LEN],
+    pub sk: SecretBox32,
 }
 
 #[derive(Debug, Clone)]
@@ -93,18 +93,18 @@ pub struct HostBinding {
     pub secure_protocol_id: u16,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostBindingToken {
-    pub token: [u8; TOKEN_KEY_LEN],
+    pub token: SecretBox32,
     pub atl: AuthTrustLevel,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDeviceSignPriKey {
     pub alg_id: u16,
-    pub pri_key: Vec<u8>,
+    pub pri_key: SecretVec,
 }
 
 #[derive(Debug, Clone)]
@@ -135,13 +135,14 @@ pub struct CompanionDeviceCapability {
     pub track_ability_level: TrackAbilityLevel,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDeviceSk {
     pub processor_type: ProcessorType,
     pub kdf_algorithm: u16,
     pub aead_algorithm: u16,
     pub mac_algorithm: u16,
-    pub sk: [u8; SHARE_KEY_LEN],
+    pub sk: SecretBox32,
 }
 
 #[derive(Debug, Clone)]
@@ -158,12 +159,12 @@ pub struct CompanionDevice {
     pub max_auth_trust_level: AuthTrustLevel,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct CompanionDeviceToken {
     pub template_id: u64,
     pub processor_type: ProcessorType,
-    pub token: [u8; TOKEN_KEY_LEN],
+    pub token: SecretBox32,
     pub atl: AuthTrustLevel,
     pub expire_time: u64,
     pub issue_time: u64,

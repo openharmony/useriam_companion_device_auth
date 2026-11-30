@@ -18,7 +18,7 @@ use crate::common::algorithm::{
     validate_selected_algorithms_supported, validate_sk_algorithms, SelectedAlgorithms,
 };
 use crate::common::constants::{
-    AeadAlgoType, P256, ErrorCode, KdfAlgoType, MacAlgoType, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS,
+    AeadAlgoType, ErrorCode, KdfAlgoType, MacAlgoType, P256, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS,
 };
 
 // A session algorithm of 0 (or any value outside the supported list) means a corrupt
@@ -32,10 +32,7 @@ fn validate_sk_algorithms_test_unsupported_rejected_for_each_role() {
 
     let bad_cases = [(0, aead, mac), (kdf, 0, mac), (kdf, aead, 0), (2, aead, mac), (kdf, 2, mac), (kdf, aead, 2)];
     for (bad_kdf, bad_aead, bad_mac) in bad_cases {
-        assert_eq!(
-            validate_sk_algorithms(bad_kdf, bad_aead, bad_mac),
-            Err(ErrorCode::SecureProtocolNotSupported)
-        );
+        assert_eq!(validate_sk_algorithms(bad_kdf, bad_aead, bad_mac), Err(ErrorCode::SecureProtocolNotSupported));
     }
 }
 
@@ -50,17 +47,10 @@ fn select_optional_algorithm_test() {
     // Priority order comes from the shared table, not the offer order.
     assert_eq!(select_optional_algorithm("axis", &prioritized, &[5, 7]), Ok(Some(7)));
     assert_eq!(select_optional_algorithm("axis", &prioritized, &[9, 5]), Ok(Some(5)));
-    assert_eq!(
-        select_optional_algorithm("axis", &prioritized, &[9]),
-        Err(ErrorCode::AlgorithmNegotiationFailed)
-    );
+    assert_eq!(select_optional_algorithm("axis", &prioritized, &[9]), Err(ErrorCode::AlgorithmNegotiationFailed));
     // The real binding-signature axis keeps selecting over the shared table.
     assert_eq!(
-        select_optional_algorithm(
-            "binding signature",
-            SUPPORTED_BINDING_SIGNATURE_ALGORITHMS,
-            &[P256]
-        ),
+        select_optional_algorithm("binding signature", SUPPORTED_BINDING_SIGNATURE_ALGORITHMS, &[P256]),
         Ok(Some(P256))
     );
 }
@@ -93,10 +83,7 @@ fn validate_selected_algorithms_supported_binding_signature_test() {
         mac_algorithm: 1,
         binding_signature_algorithm,
     };
-    assert_eq!(
-        validate_selected_algorithms_supported(&make(Some(P256)), &supported),
-        Ok(())
-    );
+    assert_eq!(validate_selected_algorithms_supported(&make(Some(P256)), &supported), Ok(()));
     assert_eq!(validate_selected_algorithms_supported(&make(None), &supported), Ok(()));
     assert_eq!(
         validate_selected_algorithms_supported(&make(Some(0)), &supported),

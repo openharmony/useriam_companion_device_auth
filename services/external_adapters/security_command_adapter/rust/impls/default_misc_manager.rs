@@ -14,6 +14,7 @@
  */
 
 use crate::common::constants::ErrorCode;
+use crate::common::secret::SecretVec;
 use crate::common::types::Udid;
 use crate::log_e;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
@@ -34,7 +35,7 @@ impl DefaultMiscManager {
 }
 
 impl MiscManager for DefaultMiscManager {
-    fn get_distribute_key(&self, local_udid: Udid, peer_udid: Udid) -> Result<crate::Vec<u8>, ErrorCode> {
+    fn get_distribute_key(&self, local_udid: Udid, peer_udid: Udid) -> Result<SecretVec, ErrorCode> {
         // NOTE: This is a sample/default implementation for development only.
         // Production builds must provide a real key derivation implementation via the ext warehouse.
         const DUMMY_DISTRIBUTE_DEVICE_KEY: &[u8; 32] = b"DEVICE_AUTH_DISTRIBUT_DEVICE_KEY";
@@ -51,7 +52,7 @@ impl MiscManager for DefaultMiscManager {
         let mut origin_key_data = Vec::with_capacity(DUMMY_DISTRIBUTE_DEVICE_KEY.len() + salt.len());
         origin_key_data.extend_from_slice(DUMMY_DISTRIBUTE_DEVICE_KEY);
         origin_key_data.extend_from_slice(&salt);
-        CryptoEngineRegistry::get().sha256(&origin_key_data)
+        CryptoEngineRegistry::get().sha256(&origin_key_data).map(SecretVec::from)
     }
 
     fn set_local_key_pair(&mut self, key_pair: KeyPair) -> Result<(), ErrorCode> {
@@ -59,9 +60,22 @@ impl MiscManager for DefaultMiscManager {
         Ok(())
     }
 
-    fn get_local_key_pair(&self) -> Result<KeyPair, ErrorCode> {
+    fn sign_with_local_pri_key(&self, data: &[u8]) -> Result<crate::Vec<u8>, ErrorCode> {
         match &self.key_pair {
-            Some(k) => Ok(k.clone()),
+            Some(key_pair) => CryptoEngineRegistry::get().ed25519_sign(&key_pair.pri_key, data).map_err(|e| {
+                log_e!("sign with local key fail: {:?}", e);
+                e
+            }),
+            None => {
+                log_e!("key pair not set");
+                Err(ErrorCode::GeneralError)
+            },
+        }
+    }
+
+    fn get_local_pub_key(&self) -> Result<crate::Vec<u8>, ErrorCode> {
+        match &self.key_pair {
+            Some(key_pair) => Ok(key_pair.pub_key.clone()),
             None => {
                 log_e!("key pair not set");
                 Err(ErrorCode::GeneralError)

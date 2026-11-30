@@ -13,8 +13,12 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{ErrorCode, ProcessorType, AES_GCM_IV_SIZE, AES_GCM_TAG_SIZE, HKDF_SALT_SIZE};
+use crate::common::constants::{
+    AuthTrustLevel, ErrorCode, ProcessorType, AES_GCM_IV_SIZE, AES_GCM_TAG_SIZE, HKDF_SALT_SIZE,
+};
+use crate::common::secret::SecretBox32;
 use crate::jobs::message_crypto;
+use crate::traits::db_manager::HostBindingToken;
 use crate::traits::log_trace::RustFileId;
 use crate::utils::{Attribute, AttributeKey};
 use crate::{log_e, p, Box, Vec};
@@ -113,11 +117,12 @@ impl SecCommonReply {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct SecIssueToken {
     pub challenge: u64,
     pub atl: i32,
-    pub token: Vec<u8>,
+    pub token: SecretBox32,
 }
 
 impl SecIssueToken {
@@ -143,7 +148,23 @@ impl SecIssueToken {
         let token = decrypt_attribute.get_u8_slice(AttributeKey::AttrToken).map_err(|e| p!(e))?;
         let atl = decrypt_attribute.get_i32(AttributeKey::AttrAuthTrustLevel).map_err(|e| p!(e))?;
 
-        Ok(Self { challenge, atl, token: token.to_vec() })
+        let token = SecretBox32::try_from(token).map_err(|e| p!(e))?;
+
+        Ok(Self { challenge, atl, token })
+    }
+
+    pub fn into_host_binding_token(self, expected_challenge: u64) -> Result<HostBindingToken, ErrorCode> {
+        if self.challenge != expected_challenge {
+            log_e!("Challenge verification failed");
+            return Err(ErrorCode::GeneralError);
+        }
+
+        let atl = AuthTrustLevel::try_from(self.atl).map_err(|_| {
+            log_e!("Invalid ATL value: {}", self.atl);
+            ErrorCode::GeneralError
+        })?;
+
+        Ok(HostBindingToken { token: self.token, atl })
     }
 
     pub fn encrypt_issue_token(
@@ -160,7 +181,7 @@ impl SecIssueToken {
 
         let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(
             aead_algorithm,
-            encrypt_attribute.to_bytes()?.as_slice(),
+            encrypt_attribute.to_secret_bytes()?.as_slice(),
             session_key,
         )
         .map_err(|e| p!(e))?;

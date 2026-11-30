@@ -13,9 +13,8 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, SECURE_RANDOM_MAX_ATTEMPTS, SHARE_KEY_LEN, TOKEN_KEY_LEN,
-};
+use crate::common::constants::{AuthTrustLevel, ErrorCode, SECURE_RANDOM_MAX_ATTEMPTS};
+use crate::common::secret::SecretBox32;
 use crate::jobs::binding_signature_crypto;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::db_manager::{
@@ -169,18 +168,11 @@ impl DefaultHostBindingDbManager {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
             return Err(ErrorCode::GeneralError);
         }
-        let mut token = vec![0u8; TOKEN_KEY_LEN];
-        parcel.read_bytes(&mut token).map_err(|e| p!(e))?;
+        let mut token = SecretBox32::zeroed();
+        parcel.read_bytes(token.as_mut_slice()).map_err(|e| p!(e))?;
         let atl_value = parcel.read_i32().map_err(|e| p!(e))?;
         let atl = AuthTrustLevel::try_from(atl_value).map_err(|e| p!(e))?;
-        let host_binding_token = HostBindingToken {
-            token: token.try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
-            atl,
-        };
-        Ok(host_binding_token)
+        Ok(HostBindingToken { token, atl })
     }
 
     fn serialize_device_sk(sk_info: &HostBindingSk, parcel: &mut Parcel) {
@@ -218,18 +210,9 @@ impl DefaultHostBindingDbManager {
         let kdf_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
         let aead_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
         let mac_algorithm = parcel.read_u16().map_err(|e| p!(e))?;
-        let mut sk = vec![0u8; SHARE_KEY_LEN];
-        parcel.read_bytes(&mut sk).map_err(|e| p!(e))?;
-        let sk_info = HostBindingSk {
-            kdf_algorithm,
-            aead_algorithm,
-            mac_algorithm,
-            sk: sk.try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
-        };
-        Ok(sk_info)
+        let mut sk = SecretBox32::zeroed();
+        parcel.read_bytes(sk.as_mut_slice()).map_err(|e| p!(e))?;
+        Ok(HostBindingSk { kdf_algorithm, aead_algorithm, mac_algorithm, sk })
     }
 
     fn write_device_db(&self) -> Result<(), ErrorCode> {

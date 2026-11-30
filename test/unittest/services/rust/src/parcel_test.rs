@@ -17,9 +17,47 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::ParcelTest as u16;
 
 use crate::common::constants::ErrorCode;
+use crate::common::secret::probe;
 use crate::log_i;
 use crate::ut_registry_guard;
 use crate::utils::parcel::Parcel;
+
+#[test]
+fn test_parcel_zeroize_clears_buffer() {
+    let _guard = ut_registry_guard!();
+    let mut parcel = Parcel::from(vec![0x5Au8; 64]);
+    parcel.write_u32(0x11223344);
+    assert_eq!(parcel.as_slice().len(), 68);
+
+    parcel.zeroize();
+    assert_eq!(parcel.as_slice().len(), 68);
+    assert!(parcel.as_slice().iter().all(|&byte| byte == 0));
+}
+
+// The test-only probe observes Drop's wipe without reading freed memory.
+#[test]
+fn test_parcel_drop_wipes_buffer() {
+    let _guard = ut_registry_guard!();
+    let parcel = Parcel::from(vec![0x5Au8; 64]);
+    probe::take();
+    drop(parcel);
+    assert_eq!(probe::take(), 1);
+}
+
+#[test]
+fn test_parcel_into_secret_vec_keeps_bytes() {
+    let _guard = ut_registry_guard!();
+    const INITIAL_LEN: usize = 8;
+    const INITIAL_FILL: u8 = 0x11;
+    const APPENDED: u8 = 0x22;
+
+    let mut parcel = Parcel::from(vec![INITIAL_FILL; INITIAL_LEN]);
+    parcel.write_u8(APPENDED);
+
+    let secret = parcel.into_secret_vec();
+    assert_eq!(secret.len(), INITIAL_LEN + 1);
+    assert_eq!(secret[INITIAL_LEN], APPENDED);
+}
 
 #[test]
 fn test_parcel_new() {
@@ -27,7 +65,7 @@ fn test_parcel_new() {
     log_i!("test_parcel_new start");
 
     let parcel = Parcel::new();
-    assert_eq!(parcel.data.len(), 0);
+    assert_eq!(parcel.len(), 0);
     assert_eq!(parcel.read_pos, 0);
 }
 
@@ -38,7 +76,7 @@ fn test_parcel_from_vec() {
 
     let data = vec![1, 2, 3, 4, 5];
     let parcel = Parcel::from(data.clone());
-    assert_eq!(parcel.data, data);
+    assert_eq!(parcel.as_slice(), data);
     assert_eq!(parcel.read_pos, 0);
 }
 
@@ -51,7 +89,7 @@ fn test_write_read_u8() {
     let test_value: u8 = 0xAB;
 
     parcel.write_u8(test_value);
-    assert_eq!(parcel.data.len(), 1);
+    assert_eq!(parcel.len(), 1);
 
     parcel.read_pos = 0;
     let read_value = parcel.read_u8().unwrap();
@@ -67,7 +105,7 @@ fn test_write_read_u32() {
     let test_value: u32 = 0xDEADBEEF;
 
     parcel.write_u32(test_value);
-    assert_eq!(parcel.data.len(), 4);
+    assert_eq!(parcel.len(), 4);
 
     parcel.read_pos = 0;
     let read_value = parcel.read_u32().unwrap();
@@ -98,7 +136,7 @@ fn test_write_read_u64() {
     let test_value: u64 = 0xCAFEBABEDEADBEEF;
 
     parcel.write_u64(test_value);
-    assert_eq!(parcel.data.len(), 8);
+    assert_eq!(parcel.len(), 8);
 
     parcel.read_pos = 0;
     let read_value = parcel.read_u64().unwrap();
@@ -174,7 +212,7 @@ fn test_write_read_bytes() {
     let test_bytes = vec![1, 2, 3, 4, 5, 6, 7, 8];
 
     parcel.write_bytes(&test_bytes);
-    assert_eq!(parcel.data.len(), test_bytes.len());
+    assert_eq!(parcel.len(), test_bytes.len());
 
     parcel.read_pos = 0;
     let mut read_bytes = vec![0u8; test_bytes.len()];
@@ -212,8 +250,7 @@ fn test_read_error_out_of_bounds() {
     let _guard = ut_registry_guard!();
     log_i!("test_read_error_out_of_bounds start");
 
-    let mut parcel = Parcel::new();
-    parcel.data = vec![1, 2, 3];
+    let mut parcel = Parcel::from(vec![1, 2, 3]);
     parcel.read_pos = 2;
 
     let mut buffer = vec![0u8; 4];
@@ -228,8 +265,7 @@ fn test_read_u32_error_insufficient_data() {
     let _guard = ut_registry_guard!();
     log_i!("test_read_u32_error_insufficient_data start");
 
-    let mut parcel = Parcel::new();
-    parcel.data = vec![1, 2, 3]; // Only 3 bytes, need 4 for u32
+    let mut parcel = Parcel::from(vec![1, 2, 3]); // Only 3 bytes, need 4 for u32
     parcel.read_pos = 0;
 
     let result = parcel.read_u32();
@@ -241,8 +277,7 @@ fn test_read_u64_error_insufficient_data() {
     let _guard = ut_registry_guard!();
     log_i!("test_read_u64_error_insufficient_data start");
 
-    let mut parcel = Parcel::new();
-    parcel.data = vec![1, 2, 3, 4, 5, 6, 7]; // Only 7 bytes, need 8 for u64
+    let mut parcel = Parcel::from(vec![1, 2, 3, 4, 5, 6, 7]); // Only 7 bytes, need 8 for u64
     parcel.read_pos = 0;
 
     let result = parcel.read_u64();
@@ -255,7 +290,7 @@ fn test_default_trait() {
     log_i!("test_default_trait start");
 
     let parcel = Parcel::default();
-    assert_eq!(parcel.data.len(), 0);
+    assert_eq!(parcel.len(), 0);
     assert_eq!(parcel.read_pos, 0);
 }
 
@@ -281,7 +316,7 @@ fn test_empty_parcel() {
     log_i!("test_empty_parcel start");
 
     let parcel = Parcel::new();
-    assert!(parcel.data.is_empty());
+    assert!(parcel.is_empty());
     assert_eq!(parcel.read_pos, 0);
 
     let mut empty_parcel = Parcel::new();
@@ -298,7 +333,7 @@ fn test_large_data() {
     let large_data = vec![0xAAu8; 1024];
 
     parcel.write_bytes(&large_data);
-    assert_eq!(parcel.data.len(), 1024);
+    assert_eq!(parcel.len(), 1024);
 
     parcel.read_pos = 0;
     let mut read_data = vec![0u8; 1024];

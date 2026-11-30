@@ -35,7 +35,8 @@ pub struct TokenObtainParam {
     pub template_id: u64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostDeviceObtainTokenRequest {
     pub obtain_param: TokenObtainParam,
     pub token_infos: Vec<DeviceTokenInfo>,

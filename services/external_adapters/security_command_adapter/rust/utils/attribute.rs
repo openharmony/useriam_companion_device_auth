@@ -14,12 +14,14 @@
  */
 
 use crate::common::constants::ErrorCode;
+use crate::common::secret::{zeroize_vec, SecretVec};
 use crate::{log_e, log_i, p, Vec};
 extern crate alloc;
 use crate::traits::log_trace::RustFileId;
 use crate::utils::parcel::Parcel;
 use crate::String;
 use alloc::{collections::BTreeMap, vec};
+use core::fmt;
 use core::mem;
 pub(crate) const FILE_ID: u16 = RustFileId::Attribute as u16;
 #[derive(Debug, PartialEq, Eq, Hash, Clone, Copy, PartialOrd, Ord)]
@@ -125,9 +127,22 @@ impl TryFrom<i32> for AttributeKey {
 
 pub const MAX_MSG_LEN: usize = 20000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq, Eq))]
 pub struct Attribute {
     map: BTreeMap<AttributeKey, Vec<u8>>,
+}
+
+impl Drop for Attribute {
+    fn drop(&mut self) {
+        self.zeroize();
+    }
+}
+
+impl fmt::Debug for Attribute {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_map().entries(self.map.iter().map(|(key, value)| (key, value.len()))).finish()
+    }
 }
 
 impl Default for Attribute {
@@ -139,6 +154,18 @@ impl Default for Attribute {
 impl Attribute {
     pub fn new() -> Self {
         Attribute { map: BTreeMap::new() }
+    }
+
+    pub fn zeroize(&mut self) {
+        for value in self.map.values_mut() {
+            zeroize_vec(value);
+        }
+    }
+
+    fn put(&mut self, key: AttributeKey, value: Vec<u8>) {
+        if let Some(mut old) = self.map.insert(key, value) {
+            zeroize_vec(&mut old);
+        }
     }
 
     pub fn has(&self, key: AttributeKey) -> bool {
@@ -161,20 +188,20 @@ impl Attribute {
         while parcel.has_next() {
             let attr_key = parcel.read_i32_le().map_err(|e| p!(e))?;
             let length = parcel.read_u32_le().map_err(|e| p!(e))? as usize;
-            if length > parcel.data.len() - parcel.read_pos {
-                log_e!("attr len {} exceeds remaining {}", length, parcel.data.len() - parcel.read_pos);
+            if length > parcel.remaining() {
+                log_e!("attr len {} exceeds remaining {}", length, parcel.remaining());
                 return Err(ErrorCode::GeneralError);
             }
 
-            let mut data = vec![0u8; length];
-            parcel.read_bytes(&mut data).map_err(|e| p!(e))?;
-
             match AttributeKey::try_from(attr_key) {
                 Ok(key) => {
-                    attribute.map.insert(key, data);
+                    let mut data = vec![0u8; length];
+                    parcel.read_bytes(&mut data).map_err(|e| p!(e))?;
+                    attribute.put(key, data);
                 },
                 Err(_) => {
                     log_i!(" attribute {} not defined, skip", attr_key);
+                    parcel.skip(length).map_err(|e| p!(e))?;
                 },
             }
         }
@@ -184,14 +211,31 @@ impl Attribute {
 
     pub fn to_bytes(&self) -> Result<Vec<u8>, ErrorCode> {
         let mut parcel = Parcel::new();
+        self.write_to(&mut parcel);
+        Ok(parcel.into_vec())
+    }
 
+    pub fn to_secret_bytes(&self) -> Result<SecretVec, ErrorCode> {
+        let mut parcel = Parcel::with_capacity(self.encoded_len()?);
+        self.write_to(&mut parcel);
+        Ok(parcel.into_secret_vec())
+    }
+
+    pub(crate) fn encoded_len(&self) -> Result<usize, ErrorCode> {
+        self.map.values().try_fold(0usize, |len, value| {
+            len.checked_add(mem::size_of::<i32>() + mem::size_of::<u32>() + value.len()).ok_or_else(|| {
+                log_e!("encoded attribute length overflow");
+                ErrorCode::GeneralError
+            })
+        })
+    }
+
+    pub(crate) fn write_to(&self, parcel: &mut Parcel) {
         for (&key, data) in &self.map {
             parcel.write_i32_le(key as i32);
             parcel.write_u32_le(data.len() as u32);
             parcel.write_bytes(data);
         }
-
-        Ok(parcel.into_vec())
     }
 
     pub fn get_u16(&self, key: AttributeKey) -> Result<u16, ErrorCode> {
@@ -209,7 +253,7 @@ impl Attribute {
     }
 
     pub fn set_u16(&mut self, key: AttributeKey, value: u16) {
-        self.map.insert(key, value.to_le_bytes().to_vec());
+        self.put(key, value.to_le_bytes().to_vec());
     }
 
     pub fn get_u32(&self, key: AttributeKey) -> Result<u32, ErrorCode> {
@@ -227,7 +271,7 @@ impl Attribute {
     }
 
     pub fn set_u32(&mut self, key: AttributeKey, value: u32) {
-        self.map.insert(key, value.to_le_bytes().to_vec());
+        self.put(key, value.to_le_bytes().to_vec());
     }
 
     pub fn get_i32(&self, key: AttributeKey) -> Result<i32, ErrorCode> {
@@ -252,7 +296,7 @@ impl Attribute {
     }
 
     pub fn set_i32(&mut self, key: AttributeKey, value: i32) {
-        self.map.insert(key, value.to_le_bytes().to_vec());
+        self.put(key, value.to_le_bytes().to_vec());
     }
 
     pub fn get_u64(&self, key: AttributeKey) -> Result<u64, ErrorCode> {
@@ -270,7 +314,7 @@ impl Attribute {
     }
 
     pub fn set_u64(&mut self, key: AttributeKey, value: u64) {
-        self.map.insert(key, value.to_le_bytes().to_vec());
+        self.put(key, value.to_le_bytes().to_vec());
     }
 
     pub fn get_u8_slice(&self, key: AttributeKey) -> Result<&[u8], ErrorCode> {
@@ -303,7 +347,7 @@ impl Attribute {
     }
 
     pub fn set_u8_slice(&mut self, key: AttributeKey, data: &[u8]) {
-        self.map.insert(key, data.to_vec());
+        self.put(key, data.to_vec());
     }
 
     pub fn get_u64_vec(&self, key: AttributeKey) -> Result<Vec<u64>, ErrorCode> {
@@ -330,7 +374,7 @@ impl Attribute {
         for &value in data {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        self.map.insert(key, bytes);
+        self.put(key, bytes);
     }
 
     pub fn get_u16_vec(&self, key: AttributeKey) -> Result<Vec<u16>, ErrorCode> {
@@ -357,7 +401,7 @@ impl Attribute {
         for &value in data {
             bytes.extend_from_slice(&value.to_le_bytes());
         }
-        self.map.insert(key, bytes);
+        self.put(key, bytes);
     }
 
     pub fn get_u8_vecs(&self, key: AttributeKey) -> Result<Vec<Vec<u8>>, ErrorCode> {
@@ -373,8 +417,8 @@ impl Attribute {
         let mut u8_vecs = Vec::new();
         while parcel.has_next() {
             let length = parcel.read_u32_le().map_err(|e| p!(e))? as usize;
-            if length > parcel.data.len() - parcel.read_pos {
-                log_e!("u8_vec element len {} exceeds remaining {}", length, parcel.data.len() - parcel.read_pos);
+            if length > parcel.remaining() {
+                log_e!("u8_vec element len {} exceeds remaining {}", length, parcel.remaining());
                 return Err(ErrorCode::GeneralError);
             }
             let mut data = vec![0u8; length];
@@ -390,7 +434,7 @@ impl Attribute {
             parcel.write_u32_le(slice.len() as u32);
             parcel.write_bytes(slice);
         }
-        self.map.insert(key, parcel.into_vec());
+        self.put(key, parcel.into_vec());
     }
 
     pub fn get_string(&self, key: AttributeKey) -> Result<String, ErrorCode> {
@@ -402,6 +446,6 @@ impl Attribute {
     }
 
     pub fn set_string(&mut self, key: AttributeKey, value: String) {
-        self.map.insert(key, value.into_bytes());
+        self.put(key, value.into_bytes());
     }
 }

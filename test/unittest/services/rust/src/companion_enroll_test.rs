@@ -17,8 +17,10 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionEnrollTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 
 const PROTOCOL_VERSION_1: u16 = 1;
+use crate::common::algorithm::CryptoAlgorithms;
 use crate::entry::companion_device_auth_ffi::{
     CompanionBeginAddHostBindingInputFfi, CompanionEndAddHostBindingInputFfi, CompanionInitKeyNegotiationInputFfi,
     DataArray1024Ffi, DataArray20000Ffi, DeviceKeyFfi, Uint16Array64Ffi,
@@ -26,7 +28,6 @@ use crate::entry::companion_device_auth_ffi::{
 use crate::log_i;
 use crate::request::enroll::companion_enroll::CompanionDeviceEnrollRequest;
 use crate::request::enroll::enroll_message::{SecBindingReply, SecBindingRequest, SecKeyNegoReply, SecKeyNegoRequest};
-use crate::common::algorithm::CryptoAlgorithms;
 use crate::request::jobs::common_message::SecIssueToken;
 use crate::traits::crypto_engine::{AesGcmResult, CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::db_manager::{DeviceKey, HostBinding, UserInfo, UserKey};
@@ -36,9 +37,13 @@ use crate::traits::time_keeper::{MockTimeKeeper, TimeKeeperRegistry};
 use crate::ut_registry_guard;
 use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
+use crate::jobs::message_crypto;
+use crate::request::jobs::common_message::SecCommonRequest;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 fn create_mock_key_pair() -> KeyPair {
-    KeyPair { pub_key: vec![1u8, 2, 3, 4, 5], pri_key: vec![4u8, 5, 6] }
+    KeyPair { pub_key: vec![1u8, 2, 3, 4, 5], pri_key: vec![4u8, 5, 6].into() }
 }
 
 fn create_mock_host_binding(binding_id: i32) -> HostBinding {
@@ -138,7 +143,7 @@ fn create_valid_binding_request(pub_key: &[u8], challenge: u64) -> Vec<u8> {
 }
 
 fn create_valid_issue_token_message(challenge: u64, atl: i32) -> Vec<u8> {
-    let issue_token = SecIssueToken { challenge, atl, token: vec![1u8; TOKEN_KEY_LEN] };
+    let issue_token = SecIssueToken { challenge, atl, token: SecretBox::new([1u8; TOKEN_KEY_LEN]) };
     issue_token.encrypt_issue_token(&[1u8; HKDF_SALT_SIZE], ProcessorType::Default, &[], 1).unwrap()
 }
 
@@ -154,7 +159,7 @@ fn mock_set_crypto_engine() {
     });
     mock_crypto_engine.expect_x25519_ecdh().returning(|| Ok([0u8; SHARE_KEY_LEN].to_vec()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
         Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
     });
@@ -171,11 +176,11 @@ fn companion_enroll_request_new_test_selected_protocol_not_negotiated() {
     let mut input = generate_companion_init_key_negotiation_input_ffi();
     input.selected_protocol_id = PROTOCOL_VERSION_1;
     input.companion_supported_protocol_list = Uint16Array64Ffi::default();
-    assert_eq!(CompanionDeviceEnrollRequest::new(&input).unwrap_err(), ErrorCode::GeneralError);
+    assert!(matches!(CompanionDeviceEnrollRequest::new(&input), Err(ErrorCode::GeneralError)));
 
     input = generate_companion_init_key_negotiation_input_ffi();
     input.selected_protocol_id = u16::MAX;
-    assert_eq!(CompanionDeviceEnrollRequest::new(&input).unwrap_err(), ErrorCode::GeneralError);
+    assert!(matches!(CompanionDeviceEnrollRequest::new(&input), Err(ErrorCode::GeneralError)));
 }
 
 #[test]
@@ -188,7 +193,7 @@ fn companion_enroll_request_new_test_selected_protocol_not_supported() {
     let mut input = generate_companion_init_key_negotiation_input_ffi();
     input.selected_protocol_id = u16::MAX;
     input.companion_supported_protocol_list.data[0] = input.selected_protocol_id;
-    assert_eq!(CompanionDeviceEnrollRequest::new(&input).unwrap_err(), ErrorCode::GeneralError);
+    assert!(matches!(CompanionDeviceEnrollRequest::new(&input), Err(ErrorCode::GeneralError)));
 }
 
 #[test]
@@ -200,7 +205,7 @@ fn companion_enroll_request_new_test_unsupported_capability() {
 
     let mut input = generate_companion_init_key_negotiation_input_ffi();
     input.companion_capability_list = Uint16Array64Ffi::try_from(vec![u16::MAX]).unwrap();
-    assert_eq!(CompanionDeviceEnrollRequest::new(&input).unwrap_err(), ErrorCode::GeneralError);
+    assert!(matches!(CompanionDeviceEnrollRequest::new(&input), Err(ErrorCode::GeneralError)));
 }
 
 #[test]
@@ -216,7 +221,22 @@ fn companion_enroll_request_new_test_selected_protocol_invalid_rejected() {
     assert_eq!(request.companion_supported_protocol_list, vec![PROTOCOL_VERSION_1]);
 
     input.selected_protocol_id = PROTOCOL_ID_INVALID;
-    assert_eq!(CompanionDeviceEnrollRequest::new(&input).unwrap_err(), ErrorCode::GeneralError);
+    assert!(matches!(CompanionDeviceEnrollRequest::new(&input), Err(ErrorCode::GeneralError)));
+}
+
+// No SK exists before the binding request is accepted.
+#[test]
+fn companion_enroll_request_init_device_info_test_sk_absent() {
+    let _guard = ut_registry_guard!();
+    let mut mock_crypto_engine = MockCryptoEngine::new();
+    mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
+    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
+
+    let input = generate_companion_init_key_negotiation_input_ffi();
+    let mut request = CompanionDeviceEnrollRequest::new(&input).unwrap();
+    assert!(request.sk.is_none());
+    // The guard's mock managers carry no expectations: reaching any of them would panic.
+    assert!(request.init_device_info().is_err());
 }
 
 #[test]
@@ -540,7 +560,7 @@ fn companion_enroll_request_begin_test_encrypt_sec_message_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_x25519_ecdh().returning(|| Ok([0u8; SHARE_KEY_LEN].to_vec()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_aes_gcm_encrypt().returning(|_, _| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
@@ -764,6 +784,8 @@ fn companion_enroll_request_end_test_challenge_mismatch() {
     log_i!("companion_enroll_request_end_test_challenge_mismatch start");
 
     mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
 
     let input = generate_companion_init_key_negotiation_input_ffi();
 
@@ -782,6 +804,7 @@ fn companion_enroll_request_end_test_challenge_mismatch() {
     let param = RequestParam::CompanionEnrollEnd(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }
 
 #[test]
@@ -790,6 +813,8 @@ fn companion_enroll_request_end_test_atl_try_from_fail() {
     log_i!("companion_enroll_request_end_test_atl_try_from_fail start");
 
     mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
 
     let input = generate_companion_init_key_negotiation_input_ffi();
 
@@ -808,6 +833,7 @@ fn companion_enroll_request_end_test_atl_try_from_fail() {
     let param = RequestParam::CompanionEnrollEnd(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }
 
 #[test]
@@ -970,8 +996,8 @@ fn run_binding_begin(mut request: CompanionDeviceEnrollRequest, sec_message: Vec
 // The companion binding leg with local product capabilities B and a full-layout request.
 fn run_companion_binding_begin(stray_capability_attr: bool) -> Vec<u8> {
     let mut input = generate_companion_init_key_negotiation_input_ffi();
-    input.companion_capability_list = Uint16Array64Ffi::try_from(vec![Capability::DelegateAuth as u16,
-        Capability::TokenAuth as u16]).unwrap();
+    input.companion_capability_list =
+        Uint16Array64Ffi::try_from(vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]).unwrap();
     let sec_message = create_full_binding_request(
         &create_mock_key_pair().pub_key,
         stray_capability_attr,
@@ -995,12 +1021,16 @@ fn companion_enroll_request_begin_test_replies_with_local_set() {
     // B is announced as-is; a stray capability attribute in the request (no endpoint sends
     // one anymore) must not change the reply.
     let sec_message = run_companion_binding_begin(false);
-    assert_eq!(binding_reply_list(&sec_message, AttributeKey::AttrCapabilityList),
-        vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]);
+    assert_eq!(
+        binding_reply_list(&sec_message, AttributeKey::AttrCapabilityList),
+        vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]
+    );
 
     let sec_message = run_companion_binding_begin(true);
-    assert_eq!(binding_reply_list(&sec_message, AttributeKey::AttrCapabilityList),
-        vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]);
+    assert_eq!(
+        binding_reply_list(&sec_message, AttributeKey::AttrCapabilityList),
+        vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]
+    );
 }
 
 #[test]
@@ -1086,13 +1116,15 @@ fn companion_enroll_request_begin_test_old_format_v1_tolerated() {
     let mut output = crate::entry::companion_device_auth_ffi::CompanionBeginAddHostBindingOutputFfi::default();
     let param = RequestParam::CompanionEnrollBegin(&begin_input, &mut output);
     assert_eq!(request.begin(param), Ok(()));
+    assert!(request.sk.is_some());
 }
 
 // Runs the V1 binding leg for a companion supporting `companion_supported_protocol_list` and returns the
 // protocol list of its reply.
 fn reply_protocol_list(companion_supported_protocol_list: &[u16], sec_message: Vec<u8>) -> Vec<u16> {
     let mut input = generate_companion_init_key_negotiation_input_ffi();
-    input.companion_supported_protocol_list = Uint16Array64Ffi::try_from(companion_supported_protocol_list.to_vec()).unwrap();
+    input.companion_supported_protocol_list =
+        Uint16Array64Ffi::try_from(companion_supported_protocol_list.to_vec()).unwrap();
     let reply = run_binding_begin(make_binding_request(&input), sec_message).unwrap();
     binding_reply_list(&reply, AttributeKey::AttrProtocolList)
 }
@@ -1352,12 +1384,8 @@ fn companion_enroll_request_begin_test_binding_signature_pub_key_absent() {
     request.host_binding_signature_algo_list = vec![P256];
     request.selected_algorithms.binding_signature_algorithm = Some(P256);
 
-    let sec_message = create_binding_request_with_binding_signature(
-        &create_mock_key_pair().pub_key,
-        0,
-        None,
-        &[PROTOCOL_VERSION_1],
-    );
+    let sec_message =
+        create_binding_request_with_binding_signature(&create_mock_key_pair().pub_key, 0, None, &[PROTOCOL_VERSION_1]);
     let begin_input = CompanionBeginAddHostBindingInputFfi {
         request_id: 1,
         secure_protocol_id: 1,
@@ -1633,4 +1661,63 @@ fn companion_enroll_request_begin_test_v1_protocol_with_binding_signature_reject
     let mut output = crate::entry::companion_device_auth_ffi::CompanionBeginAddHostBindingOutputFfi::default();
     let param = RequestParam::CompanionEnrollBegin(&begin_input, &mut output);
     assert_eq!(request.begin(param), Err(ErrorCode::AlgorithmNegotiationFailed));
+}
+
+/// What the host-binding DB mock saw being written.
+#[derive(Default)]
+struct TokenWrites {
+    count: Cell<usize>,
+    last_atl: RefCell<Option<AuthTrustLevel>>,
+}
+
+/// Accepts token writes and records their ATL for assertions.
+fn mock_host_binding_db_recording_token_writes(writes: &Rc<TokenWrites>) {
+    let writes = Rc::clone(writes);
+    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
+    mock_host_binding_db_manager.observe_write_device_token(move |_, token| {
+        writes.count.set(writes.count.get() + 1);
+        *writes.last_atl.borrow_mut() = Some(token.atl);
+    });
+    mock_host_binding_db_manager.expect_write_device_token().returning(|| Ok(()));
+    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
+}
+
+/// Encodes an arbitrary-length token to exercise fixed-size decoding.
+fn create_enroll_issue_token_message_with_token_len(challenge: u64, atl: i32, token_len: usize) -> Vec<u8> {
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrCompanionChallenge, challenge);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &vec![1u8; token_len]);
+    attribute.set_i32(AttributeKey::AttrAuthTrustLevel, atl);
+    let plaintext = attribute.to_secret_bytes().unwrap();
+    let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(1, plaintext.as_slice(), &[]).unwrap();
+    let request = SecCommonRequest { salt: [1u8; HKDF_SALT_SIZE], tag, iv, encrypt_data };
+    request.encode(ProcessorType::Default).unwrap()
+}
+
+#[test]
+fn companion_enroll_request_end_test_token_length_invalid() {
+    let _guard = ut_registry_guard!();
+    mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
+
+    let input = generate_companion_init_key_negotiation_input_ffi();
+
+    let mut request = CompanionDeviceEnrollRequest::new(&input).unwrap();
+    request.key_nego_param.companion_challenge = 0;
+
+    request.selected_algorithms.aead_algorithm = 1;
+    let sec_message = create_enroll_issue_token_message_with_token_len(0, AuthTrustLevel::Atl2 as i32, TOKEN_KEY_LEN - 1);
+
+    let end_input = CompanionEndAddHostBindingInputFfi {
+        request_id: 1,
+        result: 0,
+        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
+    };
+
+    let mut output = crate::entry::companion_device_auth_ffi::CompanionEndAddHostBindingOutputFfi::default();
+    let param = RequestParam::CompanionEnrollEnd(&end_input, &mut output);
+    let result = request.end(param);
+    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }

@@ -33,7 +33,7 @@ fn mock_set_init_command_env() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine
         .expect_generate_ed25519_key_pair()
-        .returning(|| Ok(KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6] }));
+        .returning(|| Ok(KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6].into() }));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_misc_manager = MockMiscManager::new();
@@ -77,30 +77,13 @@ fn handle_rust_command_test() {
     );
 
     let mut common_output = [0u8; size_of::<CommonOutputFfi>()];
-    assert!(handle_rust_command(
-        CommandId::Init as i32,
-        &input,
-        &mut output,
-        &common_input,
-        &mut common_output,
-    )
-    .is_ok());
+    assert!(
+        handle_rust_command(CommandId::Init as i32, &input, &mut output, &common_input, &mut common_output,).is_ok()
+    );
 
     mock_set_init_command_env();
-    assert!(handle_rust_command(
-        CommandId::Init as i32,
-        &input,
-        &mut output,
-        &common_input,
-        &mut common_output,
-    )
-    .is_ok());
-    assert!(handle_rust_command(
-        99999,
-        &input,
-        &mut output,
-        &common_input,
-        &mut common_output,
-    )
-    .is_ok());
+    assert!(
+        handle_rust_command(CommandId::Init as i32, &input, &mut output, &common_input, &mut common_output,).is_ok()
+    );
+    assert!(handle_rust_command(99999, &input, &mut output, &common_input, &mut common_output,).is_ok());
 }

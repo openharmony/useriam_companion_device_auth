@@ -17,10 +17,10 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionTokenAuthTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
-    BindingSignatureProofFfi,
-    CompanionProcessCheckInputFfi, CompanionProcessTokenAuthInputFfi, DataArray1024Ffi, DataArray32Ffi,
-    Uint16Array64Ffi,
+    BindingSignatureProofFfi, CompanionProcessCheckInputFfi, CompanionProcessTokenAuthInputFfi, DataArray1024Ffi,
+    DataArray32Ffi, Uint16Array64Ffi,
 };
 use crate::log_i;
 use crate::request::jobs::common_message::SecCommonRequest;
@@ -130,9 +130,7 @@ fn companion_token_auth_request_begin_test_get_session_key_fail() {
     log_i!("companion_token_auth_request_begin_test_get_session_key_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -158,15 +156,15 @@ fn companion_token_auth_request_begin_test_aes_gcm_decrypt_fail() {
     log_i!("companion_token_auth_request_begin_test_aes_gcm_decrypt_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -196,18 +194,18 @@ fn companion_token_auth_request_begin_test_attribute_try_from_bytes_fail() {
     log_i!("companion_token_auth_request_begin_test_attribute_try_from_bytes_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
-    mock_host_binding_db_manager
-        .expect_read_device_token()
-        .returning(|| Ok(HostBindingToken { token: [0u8; TOKEN_KEY_LEN], atl: AuthTrustLevel::Atl3 }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
+    mock_host_binding_db_manager.expect_read_device_token().returning(|| {
+        Ok(HostBindingToken { token: SecretBox::new([0u8; TOKEN_KEY_LEN]), atl: AuthTrustLevel::Atl3 })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -237,20 +235,20 @@ fn companion_token_auth_request_begin_test_get_challenge_fail() {
     log_i!("companion_token_auth_request_begin_test_get_challenge_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut encrypt_attribute = Attribute::new();
@@ -286,19 +284,19 @@ fn companion_token_auth_request_begin_test_read_device_token_fail() {
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     mock_host_binding_db_manager.expect_read_device_token().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -324,23 +322,23 @@ fn companion_token_auth_request_begin_test_hmac_sha256_fail() {
     log_i!("companion_token_auth_request_begin_test_hmac_sha256_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
-    mock_host_binding_db_manager
-        .expect_read_device_token()
-        .returning(|| Ok(HostBindingToken { token: [0u8; TOKEN_KEY_LEN], atl: AuthTrustLevel::Atl3 }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
+    mock_host_binding_db_manager.expect_read_device_token().returning(|| {
+        Ok(HostBindingToken { token: SecretBox::new([0u8; TOKEN_KEY_LEN]), atl: AuthTrustLevel::Atl3 })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_hmac_sha256().returning(|_, _| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
