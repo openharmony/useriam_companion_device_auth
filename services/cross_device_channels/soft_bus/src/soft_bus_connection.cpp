@@ -27,12 +27,13 @@ constexpr int32_t INVALID_SOCKET_ID = -1;
 } // namespace
 
 SoftbusConnection::SoftbusConnection(int32_t socketId, const std::string &connectionName,
-    const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId,
+    const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId, ConnectionMode connectionMode,
     std::weak_ptr<SoftBusConnectionManager> manager)
     : socketId_(socketId),
       connectionName_(connectionName),
       physicalDeviceKey_(physicalDeviceKey),
       networkId_(networkId),
+      connectionMode_(connectionMode),
       isConnected_(false),
       isInbound_(false),
       isShutdownByPeer_(false),
@@ -91,7 +92,7 @@ void SoftbusConnection::HandleOutboundConnected()
         return;
     }
     isConnected_ = true;
-    GetSoftBusCoordinatorAdapter().AddConnection(connectionName_, networkId_);
+    GetSoftBusCoordinatorAdapter().AddConnection(connectionName_, networkId_, connectionMode_);
     NotifyConnectionEstablished();
 }
 
@@ -106,7 +107,7 @@ void SoftbusConnection::HandleInboundConnected(const std::string &connectionName
     }
 
     isConnected_ = true;
-    GetSoftBusCoordinatorAdapter().AddConnection(connectionName_, networkId_);
+    GetSoftBusCoordinatorAdapter().AddConnection(connectionName_, networkId_, connectionMode_);
     NotifyIncomingConnection();
 }
 

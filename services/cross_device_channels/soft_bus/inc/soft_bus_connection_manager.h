@@ -62,7 +62,7 @@ private:
     void SweepTimedOutPendingOpens();
     void CheckPendingOpenMonitor();
     void HandleCanConnectResult(const std::string &connectionName, const PhysicalDeviceKey &physicalDeviceKey,
-        const std::string &networkId, bool canConnect);
+        const std::string &networkId, ConnectionMode connectionMode, bool canConnect);
     void RemoveSocket(int32_t socketId, const std::string &closeReason = "");
     void CloseAllSockets(const std::string &reason = "");
     void CheckNamingMonitor();

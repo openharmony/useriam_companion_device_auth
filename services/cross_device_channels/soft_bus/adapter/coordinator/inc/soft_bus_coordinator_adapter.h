@@ -43,7 +43,8 @@ public:
     virtual void ReleaseResource(const std::string &connectionName) = 0;
     virtual std::unique_ptr<Subscription> RegisterDisconnectRequestedCallback(
         DisconnectRequestedCallback &&callback) = 0;
-    virtual void AddConnection(const std::string &connectionName, const std::string &networkId) = 0;
+    virtual void AddConnection(const std::string &connectionName, const std::string &networkId,
+        ConnectionMode connectionMode) = 0;
     virtual void RemoveConnection(const std::string &connectionName) = 0;
 
 protected:

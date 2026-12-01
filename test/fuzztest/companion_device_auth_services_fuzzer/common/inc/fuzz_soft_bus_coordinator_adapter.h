@@ -75,10 +75,12 @@ public:
         });
     }
 
-    void AddConnection(const std::string &connectionName, const std::string &networkId) override
+    void AddConnection(const std::string &connectionName, const std::string &networkId,
+        ConnectionMode connectionMode) override
     {
         (void)connectionName;
         (void)networkId;
+        (void)connectionMode;
     }
 
     void RemoveConnection(const std::string &connectionName) override

@@ -39,7 +39,8 @@ public:
         ConnectDecisionCallback &&callback) override;
     void ReleaseResource(const std::string &connectionName) override;
     std::unique_ptr<Subscription> RegisterDisconnectRequestedCallback(DisconnectRequestedCallback &&callback) override;
-    void AddConnection(const std::string &connectionName, const std::string &networkId) override;
+    void AddConnection(const std::string &connectionName, const std::string &networkId,
+        ConnectionMode connectionMode) override;
     void RemoveConnection(const std::string &connectionName) override;
     void HandleDisconnectRequested(const std::string &networkId);
     void PostApplyResourceResult(uint64_t applyId, const std::string &networkId, bool allowed);
@@ -47,14 +48,20 @@ public:
 protected:
     SoftBusCoordinatorAdapterImpl() = default;
 
+    struct ConnectionEntry {
+        std::string connectionName;
+        std::string networkId;
+        ConnectionMode connectionMode;
+    };
+
     bool Initialize() override;
 
     virtual void HandleServiceReady();
     virtual void HandleServiceUnavailable();
     virtual bool ApplyResource(uint64_t applyId, const std::string &networkId, ConnectionMode connectionMode);
     virtual void OnResourceReleased(const std::string &networkId);
-    std::vector<std::string> GetActiveConnectionNetworkIds() const;
-    virtual void OnFirstConnectionAdded(const std::string &networkId);
+    std::vector<ConnectionEntry> GetActiveConnections() const;
+    virtual void OnFirstConnectionAdded(const ConnectionEntry &entry);
     virtual void OnLastConnectionRemoved(const std::string &networkId);
 
 private:
@@ -86,11 +93,6 @@ private:
     void CompletePendingApply(std::map<std::string, PendingApplyEntry>::iterator it, const std::string &networkId,
         uint64_t applyId, bool allowed);
     bool HasActiveConnection(const std::string &networkId) const;
-
-    struct ConnectionEntry {
-        std::string connectionName;
-        std::string networkId;
-    };
 
     std::map<SubscribeId, DisconnectRequestedCallback> disconnectRequestedSubscribers_;
     std::deque<ConnectionEntry> activeConnections_;

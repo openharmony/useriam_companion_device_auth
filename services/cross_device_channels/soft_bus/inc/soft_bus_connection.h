@@ -25,7 +25,7 @@ class SoftBusConnectionManager;
 class SoftbusConnection : public NoCopyable {
 public:
     SoftbusConnection(int32_t socketId, const std::string &connectionName, const PhysicalDeviceKey &physicalDeviceKey,
-        const std::string &networkId, std::weak_ptr<SoftBusConnectionManager> manager);
+        const std::string &networkId, ConnectionMode connectionMode, std::weak_ptr<SoftBusConnectionManager> manager);
     SoftbusConnection(int32_t socketId, const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId,
         std::weak_ptr<SoftBusConnectionManager> manager);
     ~SoftbusConnection();
@@ -77,6 +77,7 @@ private:
     std::string connectionName_;
     PhysicalDeviceKey physicalDeviceKey_;
     std::string networkId_;
+    ConnectionMode connectionMode_ { ConnectionMode::BACKGROUND };
     bool isConnected_;
     bool isInbound_;
     bool isShutdownByPeer_;

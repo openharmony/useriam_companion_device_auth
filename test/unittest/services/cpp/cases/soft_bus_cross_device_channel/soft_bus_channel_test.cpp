@@ -54,7 +54,7 @@ public:
         (const std::string &, const std::string &, ConnectionMode, ConnectDecisionCallback &&), (override));
     MOCK_METHOD(std::unique_ptr<Subscription>, RegisterDisconnectRequestedCallback, (DisconnectRequestedCallback &&),
         (override));
-    MOCK_METHOD(void, AddConnection, (const std::string &, const std::string &), (override));
+    MOCK_METHOD(void, AddConnection, (const std::string &, const std::string &, ConnectionMode), (override));
     MOCK_METHOD(void, RemoveConnection, (const std::string &), (override));
     MOCK_METHOD(void, ReleaseResource, (const std::string &), (override));
 };
