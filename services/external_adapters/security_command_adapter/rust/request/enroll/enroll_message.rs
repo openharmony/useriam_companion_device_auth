@@ -70,7 +70,7 @@ pub struct FwkEnrollRequest {
 
 impl FwkEnrollRequest {
     pub fn decode(fwk_message: &[u8]) -> Result<Box<Self>, ErrorCode> {
-        let pub_key = MiscManagerRegistry::get_mut().get_fwk_pub_key().map_err(|e| p!(e))?;
+        let pub_key = MiscManagerRegistry::get().get_fwk_pub_key().map_err(|e| p!(e))?;
         let message_codec = MessageCodec::new(MessageSignParam::Framework(pub_key));
         let attribute = message_codec.deserialize_attribute(fwk_message).map_err(|e| p!(e))?;
 
@@ -102,8 +102,7 @@ impl FwkEnrollReply {
         attribute.set_i32(AttributeKey::AttrRemainAttempts, self.remain_attempts);
         attribute.set_i32(AttributeKey::AttrLockoutDuration, self.lock_duration);
 
-        let local_key_pair = MiscManagerRegistry::get_mut().get_local_key_pair().map_err(|e| p!(e))?;
-        let message_codec = MessageCodec::new(MessageSignParam::Executor(local_key_pair));
+        let message_codec = MessageCodec::new(MessageSignParam::Executor);
         let fwk_message = message_codec.serialize_attribute(&attribute).map_err(|e| p!(e))?;
         Ok(fwk_message)
     }

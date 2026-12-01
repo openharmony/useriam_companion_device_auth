@@ -20,10 +20,10 @@ use crate::common::constants::*;
 
 const PROTOCOL_VERSION_1: u16 = 1;
 const BINDING_ID: i32 = 123;
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
-    BindingSignatureProofFfi,
-    CompanionProcessCheckInputFfi, CompanionProcessTokenAuthInputFfi, DataArray1024Ffi, DataArray32Ffi,
-    Uint16Array64Ffi,
+    BindingSignatureProofFfi, CompanionProcessCheckInputFfi, CompanionProcessTokenAuthInputFfi, DataArray1024Ffi,
+    DataArray32Ffi, Uint16Array64Ffi,
 };
 use crate::log_i;
 use crate::request::status_sync::companion_sync_status::CompanionDeviceSyncStatusRequest;
@@ -31,8 +31,8 @@ use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
 use crate::traits::db_manager::{DeviceKey, HostBinding, HostBindingSk, UserInfo, UserKey};
 use crate::traits::host_binding_db_manager::{HostBindingDbManagerRegistry, MockHostBindingDbManager};
 use crate::traits::request_manager::{Request, RequestParam};
-use crate::utils::{Attribute, AttributeKey};
 use crate::ut_registry_guard;
+use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 use std::sync::{Arc, Mutex};
 
@@ -199,12 +199,14 @@ fn companion_sync_status_request_begin_test_encrypt_sec_message_fail() {
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
         .returning(|| Ok(create_mock_host_binding(123, SecureProtocolId::Default as u16)));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -227,15 +229,15 @@ fn companion_sync_status_request_begin_test_binding_without_persisted_secure_pro
     log_i!("companion_sync_status_request_begin_test_binding_without_persisted_secure_protocol_rejected start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(create_mock_host_binding(123, 0)));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(create_mock_host_binding(123, 0)));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -269,12 +271,14 @@ fn companion_sync_status_request_begin_test_uses_enrolled_secure_protocol() {
     mock_host_binding_db_manager
         .expect_get_device_by_binding_id()
         .returning(|| Ok(create_mock_host_binding(123, SecureProtocolId::Default as u16)));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let mut mock_crypto_engine = MockCryptoEngine::new();
@@ -311,12 +315,14 @@ fn companion_sync_status_request_begin_test_proof_carries_input_protocol_list_ve
         mock_host_binding_db_manager
             .expect_get_device_by_binding_id()
             .returning(|| Ok(create_mock_host_binding(BINDING_ID, SecureProtocolId::Default as u16)));
-        mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-            sk: [0u8; SHARE_KEY_LEN],
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-        }));
+        mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+            Ok(HostBindingSk {
+                sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+                kdf_algorithm: 1,
+                aead_algorithm: 1,
+                mac_algorithm: 1,
+            })
+        });
         HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
         let encrypted = Arc::new(Mutex::new(Vec::new()));
@@ -358,9 +364,7 @@ fn companion_sync_status_request_begin_test_get_binding_fail() {
     log_i!("companion_sync_status_request_begin_test_get_binding_fail start");
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Err(ErrorCode::NotFound));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let input = create_valid_input(123, 0);

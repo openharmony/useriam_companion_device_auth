@@ -16,13 +16,13 @@
 use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::EnrollMessageTest as u16;
 
+use crate::common::algorithm::{CryptoAlgorithms, SelectedAlgorithms};
 use crate::common::constants::*;
 use crate::log_i;
 use crate::request::enroll::enroll_message::{
     FwkEnrollRequest, SecBindingReply, SecBindingReplyInfo, SecBindingRequest, SecKeyNegoReply, SecKeyNegoRequest,
 };
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::common::algorithm::{CryptoAlgorithms, SelectedAlgorithms};
 use crate::traits::db_manager::UserKey;
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;
@@ -31,7 +31,7 @@ use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 
 fn create_mock_key_pair() -> KeyPair {
-    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6] }
+    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6].into() }
 }
 
 #[test]
@@ -40,6 +40,7 @@ fn fwk_enroll_request_decode_test_invalid_message() {
     log_i!("fwk_enroll_request_decode_test_invalid_message start");
 
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
@@ -54,6 +55,7 @@ fn fwk_enroll_request_decode_test_miss_schedule_id() {
     log_i!("fwk_enroll_request_decode_test_miss_schedule_id start");
 
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
@@ -65,7 +67,7 @@ fn fwk_enroll_request_decode_test_miss_schedule_id() {
     let mut attribute = Attribute::new();
     attribute.set_i32(AttributeKey::AttrAuthTrustLevel, 20000);
 
-    let message_codec = MessageCodec::new(MessageSignParam::Executor(create_mock_key_pair()));
+    let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let message = message_codec.serialize_attribute(&attribute).unwrap();
 
     let result = FwkEnrollRequest::decode(&message);
@@ -78,6 +80,7 @@ fn fwk_enroll_request_decode_test_miss_atl() {
     log_i!("fwk_enroll_request_decode_test_miss_atl start");
 
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
@@ -89,7 +92,7 @@ fn fwk_enroll_request_decode_test_miss_atl() {
     let mut attribute = Attribute::new();
     attribute.set_u64(AttributeKey::AttrScheduleId, 1);
 
-    let message_codec = MessageCodec::new(MessageSignParam::Executor(create_mock_key_pair()));
+    let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let message = message_codec.serialize_attribute(&attribute).unwrap();
 
     let result = FwkEnrollRequest::decode(&message);
@@ -640,7 +643,13 @@ fn sec_key_nego_reply_binding_signature_selection_roundtrip_test() {
     // The reply carries the companion's selection (request list / reply selected value on the
     // same key, like the four roles); it lands in the fifth field of the decoded struct.
     let reply = SecKeyNegoReply {
-        selected_algorithms: SelectedAlgorithms { ka_algorithm: 1, kdf_algorithm: 1, aead_algorithm: 1, mac_algorithm: 1, binding_signature_algorithm: Some(P256) },
+        selected_algorithms: SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: Some(P256),
+        },
         challenge: 7,
         pub_key: vec![1u8, 2, 3],
     };
@@ -660,7 +669,13 @@ fn sec_key_nego_reply_no_binding_signature_v1_test() {
     // distinguishable from absence: it decodes to Some(0), which the membership validation
     // rejects (0 is never a table member).
     let reply = SecKeyNegoReply {
-        selected_algorithms: SelectedAlgorithms { ka_algorithm: 1, kdf_algorithm: 1, aead_algorithm: 1, mac_algorithm: 1, binding_signature_algorithm: None },
+        selected_algorithms: SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: None,
+        },
         challenge: 7,
         pub_key: vec![1u8, 2, 3],
     };
@@ -674,7 +689,13 @@ fn sec_key_nego_reply_no_binding_signature_v1_test() {
     // An explicit wire 0 stays distinguishable from absence: it decodes to Some(0), which the
     // membership validation rejects (0 is never a table member).
     let reply = SecKeyNegoReply {
-        selected_algorithms: SelectedAlgorithms { ka_algorithm: 1, kdf_algorithm: 1, aead_algorithm: 1, mac_algorithm: 1, binding_signature_algorithm: Some(0) },
+        selected_algorithms: SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: Some(0),
+        },
         challenge: 7,
         pub_key: vec![1u8, 2, 3],
     };
@@ -701,7 +722,13 @@ fn sec_binding_reply_info_binding_signature_round_trip() {
         challenge: 42,
         companion_reply_protocol_list: vec![1],
         companion_capability_list: vec![1],
-        selected_algorithms: SelectedAlgorithms { ka_algorithm: 1, kdf_algorithm: 1, aead_algorithm: 1, mac_algorithm: 1, binding_signature_algorithm },
+        selected_algorithms: SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm,
+        },
         companion_supported_algorithms: CryptoAlgorithms {
             ka_algorithms: vec![1],
             kdf_algorithms: vec![1],
@@ -730,41 +757,42 @@ fn sec_binding_reply_info_capability_list_round_trip() {
     let _guard = ut_registry_guard!();
     log_i!("sec_binding_reply_info_capability_list_round_trip start");
 
-    let make_info = |companion_capability_list: Vec<u16>| {
-        crate::request::enroll::enroll_message::SecBindingReplyInfo {
-            device_id: crate::String::from("device"),
-            user_key: crate::traits::db_manager::UserKey { user_id: 1, sub_profile_id: 0 },
-            esl: 3,
-            track_ability_level: 4,
-            challenge: 5,
-            companion_reply_protocol_list: vec![1],
-            companion_capability_list,
-            selected_algorithms: crate::common::algorithm::SelectedAlgorithms {
-                ka_algorithm: 1,
-                kdf_algorithm: 1,
-                aead_algorithm: 1,
-                mac_algorithm: 1,
-                binding_signature_algorithm: None,
-            },
-            companion_supported_algorithms: crate::common::algorithm::CryptoAlgorithms {
-                ka_algorithms: vec![1],
-                kdf_algorithms: vec![1],
-                aead_algorithms: vec![1],
-                mac_algorithms: vec![1],
-            },
-        }
+    let make_info = |companion_capability_list: Vec<u16>| crate::request::enroll::enroll_message::SecBindingReplyInfo {
+        device_id: crate::String::from("device"),
+        user_key: crate::traits::db_manager::UserKey { user_id: 1, sub_profile_id: 0 },
+        esl: 3,
+        track_ability_level: 4,
+        challenge: 5,
+        companion_reply_protocol_list: vec![1],
+        companion_capability_list,
+        selected_algorithms: crate::common::algorithm::SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: None,
+        },
+        companion_supported_algorithms: crate::common::algorithm::CryptoAlgorithms {
+            ka_algorithms: vec![1],
+            kdf_algorithms: vec![1],
+            aead_algorithms: vec![1],
+            mac_algorithms: vec![1],
+        },
     };
 
     let encoded = make_info(vec![]).encode().unwrap();
     let decoded = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(&encoded).unwrap();
     assert_eq!(decoded.companion_capability_list, vec![]);
-    assert_eq!(decoded.selected_algorithms, crate::common::algorithm::SelectedAlgorithms {
-        ka_algorithm: 1,
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-        binding_signature_algorithm: None,
-    });
+    assert_eq!(
+        decoded.selected_algorithms,
+        crate::common::algorithm::SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: None,
+        }
+    );
 
     let encoded = make_info(vec![2, 1, 2]).encode().unwrap();
     let decoded = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(&encoded).unwrap();
@@ -781,21 +809,28 @@ fn sec_binding_reply_info_capability_list_round_trip() {
     attribute.set_u64(crate::utils::AttributeKey::AttrHostChallenge, 5);
     attribute.set_u16_slice(crate::utils::AttributeKey::AttrProtocolList, &[1]);
     attribute.set_u16_slice(crate::utils::AttributeKey::AttrCapabilityList, &[1]);
-    let decoded = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(
-        attribute.to_bytes().unwrap().as_slice()).unwrap();
-    assert_eq!(decoded.selected_algorithms, crate::common::algorithm::SelectedAlgorithms {
-        ka_algorithm: 1,
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-        binding_signature_algorithm: None,
-    });
-    assert_eq!(decoded.companion_supported_algorithms, crate::common::algorithm::CryptoAlgorithms {
-        ka_algorithms: vec![1],
-        kdf_algorithms: vec![1],
-        aead_algorithms: vec![1],
-        mac_algorithms: vec![1],
-    });
+    let decoded =
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(attribute.to_bytes().unwrap().as_slice())
+            .unwrap();
+    assert_eq!(
+        decoded.selected_algorithms,
+        crate::common::algorithm::SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: None,
+        }
+    );
+    assert_eq!(
+        decoded.companion_supported_algorithms,
+        crate::common::algorithm::CryptoAlgorithms {
+            ka_algorithms: vec![1],
+            kdf_algorithms: vec![1],
+            aead_algorithms: vec![1],
+            mac_algorithms: vec![1],
+        }
+    );
 
     // Capability omitted: still fails to decode.
     let mut attribute = crate::utils::Attribute::new();
@@ -806,8 +841,8 @@ fn sec_binding_reply_info_capability_list_round_trip() {
     attribute.set_i32(crate::utils::AttributeKey::AttrTrackAbilityLevel, 4);
     attribute.set_u64(crate::utils::AttributeKey::AttrHostChallenge, 5);
     attribute.set_u16_slice(crate::utils::AttributeKey::AttrProtocolList, &[1]);
-    let result = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(
-        attribute.to_bytes().unwrap().as_slice());
+    let result =
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(attribute.to_bytes().unwrap().as_slice());
     assert_eq!(result, Err(crate::common::constants::ErrorCode::GeneralError));
 }
 
@@ -828,21 +863,28 @@ fn sec_binding_reply_info_old_format_algorithm_fields_optional() {
     attribute.set_u64(AttributeKey::AttrHostChallenge, 5);
     attribute.set_u16_slice(AttributeKey::AttrProtocolList, &[1]);
     attribute.set_u16_slice(AttributeKey::AttrCapabilityList, &[1]);
-    let decoded = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(
-        attribute.to_bytes().unwrap().as_slice()).unwrap();
-    assert_eq!(decoded.selected_algorithms, crate::common::algorithm::SelectedAlgorithms {
-        ka_algorithm: 1,
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-        binding_signature_algorithm: None,
-    });
-    assert_eq!(decoded.companion_supported_algorithms, crate::common::algorithm::CryptoAlgorithms {
-        ka_algorithms: vec![1],
-        kdf_algorithms: vec![1],
-        aead_algorithms: vec![1],
-        mac_algorithms: vec![1],
-    });
+    let decoded =
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(attribute.to_bytes().unwrap().as_slice())
+            .unwrap();
+    assert_eq!(
+        decoded.selected_algorithms,
+        crate::common::algorithm::SelectedAlgorithms {
+            ka_algorithm: 1,
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+            binding_signature_algorithm: None,
+        }
+    );
+    assert_eq!(
+        decoded.companion_supported_algorithms,
+        crate::common::algorithm::CryptoAlgorithms {
+            ka_algorithms: vec![1],
+            kdf_algorithms: vec![1],
+            aead_algorithms: vec![1],
+            mac_algorithms: vec![1],
+        }
+    );
 }
 
 // Optional fields fall back to legacy defaults only when ABSENT: a present attribute with a
@@ -863,8 +905,8 @@ fn sec_binding_reply_info_selected_algorithm_present_with_wrong_length_fails() {
     attribute.set_u16_slice(AttributeKey::AttrCapabilityList, &[1]);
     // Odd-length buffer cannot be a u16.
     attribute.set_u8_slice(AttributeKey::AttrKaAlgoList, &[1u8, 2u8, 3u8]);
-    let result = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(
-        attribute.to_bytes().unwrap().as_slice());
+    let result =
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(attribute.to_bytes().unwrap().as_slice());
     assert!(result.is_err());
 }
 
@@ -883,8 +925,8 @@ fn sec_binding_reply_info_support_list_present_with_wrong_length_fails() {
     attribute.set_u16_slice(AttributeKey::AttrProtocolList, &[1]);
     attribute.set_u16_slice(AttributeKey::AttrCapabilityList, &[1]);
     attribute.set_u8_slice(AttributeKey::AttrKdfAlgoSupportList, &[9u8]);
-    let result = crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(
-        attribute.to_bytes().unwrap().as_slice());
+    let result =
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(attribute.to_bytes().unwrap().as_slice());
     assert!(result.is_err());
 }
 
@@ -911,13 +953,11 @@ fn sec_binding_reply_info_binding_signature_absent_vs_explicit_zero() {
     };
 
     let decoded =
-        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(make_message(None).as_slice())
-            .unwrap();
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(make_message(None).as_slice()).unwrap();
     assert_eq!(decoded.selected_algorithms.binding_signature_algorithm, None);
 
     let decoded =
-        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(make_message(Some(0)).as_slice())
-            .unwrap();
+        crate::request::enroll::enroll_message::SecBindingReplyInfo::decode(make_message(Some(0)).as_slice()).unwrap();
     assert_eq!(decoded.selected_algorithms.binding_signature_algorithm, Some(0));
 }
 

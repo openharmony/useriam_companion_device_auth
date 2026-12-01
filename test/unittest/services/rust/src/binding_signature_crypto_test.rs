@@ -20,9 +20,10 @@ const FILE_ID: u16 = TestFileId::BindingSignatureCryptoTest as u16;
 const DER_SIGNATURE_FIXTURE_LEN: usize = 70;
 
 use crate::common::constants::{
-    ErrorCode, PROTOCOL_VERSION_1, PROTOCOL_VERSION_2, P256, BINDING_SIGNATURE_CHALLENGE_LEN,
-    BINDING_SIGNATURE_VALUE_MAX_LEN, BINDING_SIGNATURE_PRI_KEY_LEN, BINDING_SIGNATURE_PUB_KEY_LEN,
+    ErrorCode, BINDING_SIGNATURE_CHALLENGE_LEN, BINDING_SIGNATURE_PRI_KEY_LEN, BINDING_SIGNATURE_PUB_KEY_LEN,
+    BINDING_SIGNATURE_VALUE_MAX_LEN, P256, PROTOCOL_VERSION_1, PROTOCOL_VERSION_2,
 };
+use crate::common::secret::SecretVec;
 use crate::jobs::binding_challenge_pool;
 use crate::jobs::binding_signature_crypto::{
     check_pub_key, generate_challenge, generate_key_pair, host_binding_sign, pri_key_len, pub_key_len,
@@ -52,7 +53,10 @@ fn mock_set_crypto_engine() {
 fn mock_set_companion_device_db(alg_id: u16) {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_read_device_binding_signature_key().returning(move || {
-        Ok(CompanionDeviceSignPriKey { alg_id, pri_key: vec![0x08u8; BINDING_SIGNATURE_PRI_KEY_LEN] })
+        Ok(CompanionDeviceSignPriKey {
+            alg_id,
+            pri_key: SecretVec::from(vec![0x08u8; BINDING_SIGNATURE_PRI_KEY_LEN]),
+        })
     });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
@@ -80,12 +84,10 @@ fn mock_set_gate_db(enrolled_protocol_id: u16, key_result: Option<HostBindingSig
         .expect_get_device_by_binding_id()
         .returning(move || Ok(create_mock_binding(1, enrolled_protocol_id)));
     match key_result {
-        Some(key) => mock_host_binding_db_manager
-            .expect_read_binding_signature_key()
-            .returning(move || Ok(key.clone())),
-        None => mock_host_binding_db_manager
-            .expect_read_binding_signature_key()
-            .returning(|| Err(ErrorCode::NotFound)),
+        Some(key) => {
+            mock_host_binding_db_manager.expect_read_binding_signature_key().returning(move || Ok(key.clone()))
+        },
+        None => mock_host_binding_db_manager.expect_read_binding_signature_key().returning(|| Err(ErrorCode::NotFound)),
     }
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 }
@@ -138,9 +140,7 @@ fn host_binding_signature_test_success() {
 
     mock_set_companion_device_db(P256);
     let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine
-        .expect_p256_ecdsa_sign()
-        .returning(|_pri_key, data| Ok(data.to_vec()));
+    mock_crypto_engine.expect_p256_ecdsa_sign().returning(|_pri_key, data| Ok(data.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let challenge = vec![0x11u8; BINDING_SIGNATURE_CHALLENGE_LEN];
@@ -384,10 +384,13 @@ fn binding_signature_dispatch_test_unsupported_alg() {
     CryptoEngineRegistry::set(Box::new(MockCryptoEngine::new()));
 
     let bogus = P256 + 1;
-    assert_eq!(check_pub_key(bogus, &[0x04u8; BINDING_SIGNATURE_PUB_KEY_LEN]), Err(ErrorCode::AlgorithmNegotiationFailed));
+    assert_eq!(
+        check_pub_key(bogus, &[0x04u8; BINDING_SIGNATURE_PUB_KEY_LEN]),
+        Err(ErrorCode::AlgorithmNegotiationFailed)
+    );
     assert_eq!(pub_key_len(bogus), Err(ErrorCode::AlgorithmNegotiationFailed));
     assert_eq!(pri_key_len(bogus), Err(ErrorCode::AlgorithmNegotiationFailed));
-    assert_eq!(generate_key_pair(bogus), Err(ErrorCode::AlgorithmNegotiationFailed));
+    assert!(generate_key_pair(bogus) == Err(ErrorCode::AlgorithmNegotiationFailed));
 }
 
 // Pub key format checking is an engine capability: check_pub_key delegates by algorithm id

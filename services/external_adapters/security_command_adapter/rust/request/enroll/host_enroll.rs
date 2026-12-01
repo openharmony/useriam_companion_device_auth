@@ -24,6 +24,7 @@ use crate::common::constants::{
     acl_from_esl, get_atl, intersect_lists_in_reference_order, same_elements, validate_capability_list,
     validate_protocol_list, validate_protocol_id,
 };
+use crate::common::secret::SecretBox32;
 use crate::entry::companion_device_auth_ffi::{
     HostEndAddCompanionOutputFfi, HostGetInitKeyNegotiationInputFfi, SelectedAlgorithmsArrayFfi,
     SelectedAlgorithmsFfi, MAX_PROCESSOR_NUM_PER_DEVICE_FFI,
@@ -49,13 +50,14 @@ use crate::String;
 use crate::{log_e, log_i, p, Box, Vec};
 use token_helper::DeviceTokenInfo;
 pub(crate) const FILE_ID: u16 = RustFileId::HostEnroll as u16;
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct KeyNegotialParam {
     pub processor_type: ProcessorType,
     pub selected_algorithms: SelectedAlgorithms,
     pub companion_challenge: u64,
     pub key_pair: Option<KeyPair>,
-    pub sk: Vec<u8>,
+    pub sk: SecretBox32,
 }
 
 fn build_selected_algorithms_array(
@@ -96,7 +98,8 @@ pub struct EnrollParam {
     pub companion_device_key: DeviceKey,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct HostDeviceEnrollRequest {
     pub request_id: i32,
     pub secure_protocol_id: u16,
@@ -264,14 +267,14 @@ impl HostDeviceEnrollRequest {
             message_crypto::generate_key_pair(output.selected_algorithms.ka_algorithm).map_err(|e| p!(e))?;
         let sk = message_crypto::key_agreement(output.selected_algorithms.ka_algorithm, &key_pair, &output.pub_key)
             .map_err(|e| {
-            log_e!("key agreement failed for {:?}: {:?}", processor_type, e);
-            ErrorCode::GeneralError
-        })?;
+                log_e!("key agreement failed for {:?}: {:?}", processor_type, e);
+                ErrorCode::GeneralError
+            })?;
         let key_nego_param = KeyNegotialParam {
             processor_type,
             selected_algorithms: output.selected_algorithms,
             companion_challenge: output.challenge,
-            key_pair: Some(key_pair.clone()),
+            key_pair: Some(key_pair),
             sk,
         };
         // Request-level summary of the per-section SK rows; first section wins.
@@ -668,10 +671,7 @@ impl HostDeviceEnrollRequest {
                 kdf_algorithm: key_nego_param.selected_algorithms.kdf_algorithm,
                 aead_algorithm: key_nego_param.selected_algorithms.aead_algorithm,
                 mac_algorithm: key_nego_param.selected_algorithms.mac_algorithm,
-                sk: key_nego_param.sk.clone().try_into().map_err(|e| {
-                    log_e!("try_into fail: {:?}", e);
-                    ErrorCode::GeneralError
-                })?,
+                sk: key_nego_param.sk.clone(),
             };
             sk_infos.push(sk_info);
         }
@@ -689,14 +689,14 @@ impl HostDeviceEnrollRequest {
         };
         let expected_len = binding_signature_crypto::pri_key_len(algorithm)?;
         if binding_signature_key_pair.pri_key.len() != expected_len {
-            log_e!("binding signature private key length invalid, pri:{} expected:{}",
-                binding_signature_key_pair.pri_key.len(), expected_len);
+            log_e!(
+                "binding signature private key length invalid, pri:{} expected:{}",
+                binding_signature_key_pair.pri_key.len(),
+                expected_len
+            );
             return Err(ErrorCode::GeneralError);
         }
-        Ok(Some(CompanionDeviceSignPriKey {
-            alg_id: algorithm,
-            pri_key: binding_signature_key_pair.pri_key.clone(),
-        }))
+        Ok(Some(CompanionDeviceSignPriKey { alg_id: algorithm, pri_key: binding_signature_key_pair.pri_key.clone() }))
     }
 
     fn store_device_info(&mut self) -> Result<CompanionDevice, ErrorCode> {
@@ -727,10 +727,7 @@ impl HostDeviceEnrollRequest {
             let companion_token = CompanionDeviceToken {
                 template_id,
                 processor_type: token_info.processor_type,
-                token: token_info.token.clone().try_into().map_err(|e| {
-                    log_e!("try_into fail: {:?}", e);
-                    ErrorCode::GeneralError
-                })?,
+                token: token_info.token.clone(),
                 atl: self.token_atl,
                 expire_time: issue_time.checked_add(TOKEN_VALID_PERIOD).ok_or_else(|| {
                     log_e!("expire_time overflow");

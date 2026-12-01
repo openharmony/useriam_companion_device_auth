@@ -13,7 +13,8 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{AuthTrustLevel, ErrorCode, ProcessorType, TOKEN_KEY_LEN, TOKEN_VALID_PERIOD};
+use crate::common::constants::{AuthTrustLevel, ErrorCode, ProcessorType, TOKEN_VALID_PERIOD};
+use crate::common::secret::SecretBox32;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::db_manager::CompanionDeviceToken;
@@ -21,12 +22,13 @@ use crate::traits::log_trace::RustFileId;
 use crate::traits::time_keeper::TimeKeeperRegistry;
 use crate::{log_e, p, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::TokenHelper as u16;
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
+#[cfg_attr(any(test, feature = "test-utils"), derive(PartialEq))]
 pub struct DeviceTokenInfo {
     pub processor_type: ProcessorType,
     pub challenge: u64,
     pub atl: AuthTrustLevel,
-    pub token: Vec<u8>,
+    pub token: SecretBox32,
 }
 
 pub fn generate_token(
@@ -34,13 +36,13 @@ pub fn generate_token(
     challenge: u64,
     atl: AuthTrustLevel,
 ) -> Result<DeviceTokenInfo, ErrorCode> {
-    let mut token = [0u8; TOKEN_KEY_LEN];
-    CryptoEngineRegistry::get().secure_random(&mut token).map_err(|_| {
+    let mut token = SecretBox32::zeroed();
+    CryptoEngineRegistry::get().secure_random(token.as_mut_slice()).map_err(|_| {
         log_e!("secure_random token fail");
         ErrorCode::GeneralError
     })?;
 
-    let token_info = DeviceTokenInfo { processor_type, challenge, atl, token: token.to_vec() };
+    let token_info = DeviceTokenInfo { processor_type, challenge, atl, token };
 
     Ok(token_info)
 }
@@ -51,10 +53,7 @@ pub fn add_companion_device_token(template_id: u64, token_infos: &Vec<DeviceToke
         let companion_token = CompanionDeviceToken {
             template_id,
             processor_type: token_info.processor_type,
-            token: token_info.token.clone().try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
+            token: token_info.token.clone(),
             atl: token_info.atl,
             expire_time: issue_time.checked_add(TOKEN_VALID_PERIOD).ok_or_else(|| {
                 log_e!("expire_time overflow");

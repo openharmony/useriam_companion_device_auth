@@ -20,13 +20,14 @@ const FILE_ID: u16 = TestFileId::DefaultHostBindingDbManagerTest as u16;
 const NON_DEFAULT_PROTOCOL_ID: u16 = 2;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::impls::default_host_binding_db_manager::{
-    CURRENT_VERSION, DefaultHostBindingDbManager, MAX_DEVICE_NUM_PER_USER,
+    DefaultHostBindingDbManager, CURRENT_VERSION, MAX_DEVICE_NUM_PER_USER,
 };
 use crate::log_i;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
 use crate::traits::db_manager::{
-    DeviceKey, HostBinding, HostBindingSk, HostBindingSignaturePubKey, HostBindingToken, UserInfo, UserKey,
+    DeviceKey, HostBinding, HostBindingSignaturePubKey, HostBindingSk, HostBindingToken, UserInfo, UserKey,
 };
 use crate::traits::host_binding_db_manager::{HostBindingDbManager, HostDeviceFilter};
 use crate::traits::storage_io::{MockStorageIo, StorageIoRegistry};
@@ -54,12 +55,7 @@ fn create_test_host_binding_with_profile(
     last_used_time: u64,
 ) -> HostBinding {
     HostBinding {
-        device_key: DeviceKey {
-            device_id: device_id.to_string(),
-            device_id_type: 1,
-            user_id,
-            sub_profile_id,
-        },
+        device_key: DeviceKey { device_id: device_id.to_string(), device_id_type: 1, user_id, sub_profile_id },
         binding_id,
         user_info: UserInfo { user_key: UserKey { user_id, sub_profile_id }, user_type: 1 },
         binding_time: 1000,
@@ -70,16 +66,11 @@ fn create_test_host_binding_with_profile(
 }
 
 fn create_test_sk_info(_sk: Vec<u8>) -> HostBindingSk {
-    HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }
+    HostBindingSk { sk: SecretBox::new([0u8; SHARE_KEY_LEN]), kdf_algorithm: 1, aead_algorithm: 1, mac_algorithm: 1 }
 }
 
 fn create_test_token_info() -> HostBindingToken {
-    HostBindingToken { token: [0u8; TOKEN_KEY_LEN], atl: AuthTrustLevel::Atl3 }
+    HostBindingToken { token: SecretBox::new([0u8; TOKEN_KEY_LEN]), atl: AuthTrustLevel::Atl3 }
 }
 
 fn filter_by_user_and_profile(user_id: i32, sub_profile_id: i32) -> HostDeviceFilter {
@@ -215,14 +206,12 @@ fn default_host_binding_db_manager_add_device_test_evict_oldest_in_same_scope() 
     let sk_info = create_test_sk_info(vec![1u8, 2, 3]);
 
     // Pre-fill the user scope up to the limit with the oldest device first.
-    let old_device =
-        create_test_host_binding_with_profile(100, "old_device", user_id, sub_profile_id, 1000);
+    let old_device = create_test_host_binding_with_profile(100, "old_device", user_id, sub_profile_id, 1000);
     let _ = manager.add_device(&old_device, &sk_info);
     assert_eq!(manager.get_device_list(filter_by_user_and_profile(user_id, sub_profile_id)).len(), 1);
 
     // Adding a new device in the same scope should evict the oldest unused one (binding_id 100).
-    let new_device =
-        create_test_host_binding_with_profile(200, "new_device", user_id, sub_profile_id, 3000);
+    let new_device = create_test_host_binding_with_profile(200, "new_device", user_id, sub_profile_id, 3000);
     let result = manager.add_device(&new_device, &sk_info);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), Some(100));
@@ -344,12 +333,8 @@ fn default_host_binding_db_manager_get_device_by_device_key_test_not_found() {
 
     let manager = DefaultHostBindingDbManager::new();
 
-    let device_key = DeviceKey {
-        device_id: "device999".to_string(),
-        device_id_type: 1,
-        user_id: 100,
-        sub_profile_id: 0,
-    };
+    let device_key =
+        DeviceKey { device_id: "device999".to_string(), device_id_type: 1, user_id: 100, sub_profile_id: 0 };
 
     let result = manager.get_device_by_device_key(UserKey { user_id: 100, sub_profile_id: 0 }, &device_key);
     assert_eq!(result, Err(ErrorCode::NotFound));
@@ -680,9 +665,7 @@ fn default_host_binding_db_manager_test_roundtrip_preserves_protocol_id() {
     }
     mock_storage_io.expect_delete().returning(|| Ok(()));
     mock_storage_io.expect_exists().returning(|| Ok(true));
-    mock_storage_io
-        .expect_read()
-        .returning(move || Ok(written.lock().unwrap().clone()));
+    mock_storage_io.expect_read().returning(move || Ok(written.lock().unwrap().clone()));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
@@ -713,9 +696,7 @@ fn default_host_binding_db_manager_test_roundtrip_preserves_security_params() {
     }
     mock_storage_io.expect_delete().returning(|| Ok(()));
     mock_storage_io.expect_exists().returning(|| Ok(true));
-    mock_storage_io
-        .expect_read()
-        .returning(move || Ok(written.lock().unwrap().clone()));
+    mock_storage_io.expect_read().returning(move || Ok(written.lock().unwrap().clone()));
     StorageIoRegistry::set(Box::new(mock_storage_io));
 
     let mut manager = DefaultHostBindingDbManager::new();
@@ -999,7 +980,7 @@ fn default_host_binding_db_manager_read_device_token_test_success() {
     let result = manager.read_device_token(123);
     assert!(result.is_ok());
     let token_info = result.unwrap();
-    assert_eq!(token_info.token, [0u8; TOKEN_KEY_LEN]);
+    assert!(token_info.token == SecretBox::new([0u8; TOKEN_KEY_LEN]));
     assert_eq!(token_info.atl, AuthTrustLevel::Atl3);
 }
 
@@ -1014,7 +995,7 @@ fn default_host_binding_db_manager_read_device_token_test_empty() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::TokenNotFound));
+    assert!(result == Err(ErrorCode::TokenNotFound));
 }
 
 #[test]
@@ -1028,7 +1009,7 @@ fn default_host_binding_db_manager_read_device_token_test_storage_error() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::NotFound));
+    assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
@@ -1042,7 +1023,7 @@ fn default_host_binding_db_manager_read_device_token_test_miss_version() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1061,7 +1042,7 @@ fn default_host_binding_db_manager_read_device_token_test_version_too_high() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -1080,7 +1061,7 @@ fn default_host_binding_db_manager_read_device_token_test_miss_token_len() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1100,7 +1081,7 @@ fn default_host_binding_db_manager_read_device_token_test_miss_token() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1110,8 +1091,8 @@ fn default_host_binding_db_manager_read_device_token_test_miss_atl() {
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
-    parcel.write_i32(4);
-    parcel.write_bytes(&[1, 2, 3, 4]);
+    // Full token present, so the failure lands on the missing-atl read.
+    parcel.write_bytes(&[0xA7u8; TOKEN_KEY_LEN]);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -1121,7 +1102,7 @@ fn default_host_binding_db_manager_read_device_token_test_miss_atl() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1131,7 +1112,7 @@ fn default_host_binding_db_manager_read_device_token_test_atl_try_from_fail() {
 
     let mut parcel = Parcel::new();
     parcel.write_i32(0);
-    parcel.write_bytes(&[0u8; TOKEN_KEY_LEN]);
+    parcel.write_bytes(&[0xA7u8; TOKEN_KEY_LEN]);
     parcel.write_i32(99999);
 
     let serialized_data = parcel.as_slice().to_vec();
@@ -1142,7 +1123,7 @@ fn default_host_binding_db_manager_read_device_token_test_atl_try_from_fail() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_token(123);
-    assert_eq!(result, Err(ErrorCode::BadParam));
+    assert!(result == Err(ErrorCode::BadParam));
 }
 
 #[test]
@@ -1270,7 +1251,7 @@ fn default_host_binding_db_manager_read_device_sk_test_success() {
     let result = manager.read_device_sk(123);
     assert!(result.is_ok());
     let sk_info = result.unwrap();
-    assert_eq!(sk_info.sk, [0u8; SHARE_KEY_LEN]);
+    assert!(sk_info.sk == SecretBox::new([0u8; SHARE_KEY_LEN]));
     assert_eq!(sk_info.kdf_algorithm, 1);
     assert_eq!(sk_info.aead_algorithm, 1);
     assert_eq!(sk_info.mac_algorithm, 1);
@@ -1310,7 +1291,7 @@ fn default_host_binding_db_manager_read_device_sk_test_empty() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -1324,7 +1305,7 @@ fn default_host_binding_db_manager_read_device_sk_test_storage_error() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::NotFound));
+    assert!(result == Err(ErrorCode::NotFound));
 }
 
 #[test]
@@ -1338,7 +1319,7 @@ fn default_host_binding_db_manager_read_device_sk_test_miss_version() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1357,7 +1338,7 @@ fn default_host_binding_db_manager_read_device_sk_test_sk_len() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]
@@ -1377,7 +1358,7 @@ fn default_host_binding_db_manager_read_device_sk_test_miss_sk() {
 
     let manager = DefaultHostBindingDbManager::new();
     let result = manager.read_device_sk(123);
-    assert_eq!(result, Err(ErrorCode::ReadParcelError));
+    assert!(result == Err(ErrorCode::ReadParcelError));
 }
 
 #[test]

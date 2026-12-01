@@ -17,6 +17,7 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::HostObtainTokenTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
     DataArray1024Ffi, HostProcessObtainTokenInputFfi, HostProcessObtainTokenOutputFfi,
     HostProcessPreObtainTokenInputFfi, HostProcessPreObtainTokenOutputFfi,
@@ -27,7 +28,9 @@ use crate::request::token_obtain::host_obtain_token::HostDeviceObtainTokenReques
 use crate::request::token_obtain::token_obtain_message::SecPreObtainTokenReply;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{AesGcmResult, CryptoEngineRegistry, MockCryptoEngine};
-use crate::traits::db_manager::{CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
+use crate::traits::db_manager::{
+    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey,
+};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::traits::time_keeper::{MockTimeKeeper, TimeKeeperRegistry};
 use crate::ut_registry_guard;
@@ -80,7 +83,7 @@ fn mock_set_crypto_engine() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
         Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
     });
@@ -92,15 +95,15 @@ fn mock_set_companion_device_db_manager() {
     mock_companion_device_db_manager
         .expect_read_device_capability_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_companion_device_db_manager.expect_add_token().returning(|| Ok(()));
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
@@ -113,15 +116,15 @@ fn mock_set_companion_device_db_manager_without_add_token() {
     mock_companion_device_db_manager
         .expect_read_device_capability_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 }
 
@@ -143,7 +146,7 @@ fn host_obtain_token_request_new_test_secure_random_challenge_fail() {
     let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
 
     let result = HostDeviceObtainTokenRequest::new(&input);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(result.err(), Some(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -454,7 +457,7 @@ fn host_obtain_token_request_end_test_secure_random_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_secure_random().returning(|_| Err(ErrorCode::GeneralError));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     mock_set_companion_device_db_manager();
@@ -489,7 +492,7 @@ fn host_obtain_token_request_end_test_generate_token_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_secure_random().returning(|_| Err(ErrorCode::GeneralError));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     mock_set_companion_device_db_manager();
@@ -523,7 +526,7 @@ fn host_obtain_token_request_end_test_sec_message_get_session_key_fail() {
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Err(ErrorCode::GeneralError));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     mock_set_companion_device_db_manager();
@@ -556,7 +559,7 @@ fn host_obtain_token_request_end_test_sec_message_encrypt_fail() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_aes_gcm_encrypt().returning(|_, _| Err(ErrorCode::GeneralError));
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
@@ -627,15 +630,15 @@ fn host_obtain_token_request_end_test_add_token_fail() {
     mock_companion_device_db_manager
         .expect_read_device_capability_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     mock_companion_device_db_manager.expect_add_token().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -737,7 +740,7 @@ fn host_obtain_token_request_end_test_inner_atl_same_across_sections() {
         processor_type: ProcessorType::Default,
         challenge: 0,
         atl: AuthTrustLevel::Atl3,
-        token: vec![0u8; TOKEN_KEY_LEN],
+        token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
     });
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);
@@ -773,7 +776,7 @@ fn host_obtain_token_request_end_test_inner_atl_differs_across_sections() {
         processor_type: ProcessorType::Default,
         challenge: 0,
         atl: AuthTrustLevel::Atl2,
-        token: vec![0u8; TOKEN_KEY_LEN],
+        token: SecretBox::new([0u8; TOKEN_KEY_LEN]),
     });
 
     let sec_message = create_valid_obtain_token_request(1, 0, AuthTrustLevel::Atl3 as i32);

@@ -18,6 +18,7 @@ const FILE_ID: u16 = TestFileId::HostTokenAuthTest as u16;
 
 use crate::common::constants::TOKEN_VALID_PERIOD;
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
     DataArray1024Ffi, HostBeginTokenAuthInputFfi, HostBeginTokenAuthOutputFfi, HostEndTokenAuthInputFfi,
     HostEndTokenAuthOutputFfi,
@@ -27,7 +28,9 @@ use crate::request::token_auth::host_token_auth::HostTokenAuthRequest;
 use crate::request::token_auth::token_auth_message::SecAuthReply;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSk, CompanionDeviceToken, DeviceKey, UserInfo, UserKey};
+use crate::traits::db_manager::{
+    CompanionDevice, CompanionDeviceSk, CompanionDeviceToken, DeviceKey, UserInfo, UserKey,
+};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::traits::time_keeper::{MockTimeKeeper, TimeKeeperRegistry};
@@ -37,7 +40,7 @@ use crate::utils::{Attribute, AttributeKey};
 use std::boxed::Box;
 
 fn create_mock_key_pair() -> KeyPair {
-    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6] }
+    KeyPair { pub_key: vec![1u8, 2, 3], pri_key: vec![4u8, 5, 6].into() }
 }
 
 fn create_valid_fwk_auth_request(schedule_id: u64, template_ids: &[u64], atl: i32) -> Vec<u8> {
@@ -46,7 +49,7 @@ fn create_valid_fwk_auth_request(schedule_id: u64, template_ids: &[u64], atl: i3
     attribute.set_u64_slice(AttributeKey::AttrTemplateIdList, template_ids);
     attribute.set_i32(AttributeKey::AttrAuthTrustLevel, atl);
 
-    let message_codec = MessageCodec::new(MessageSignParam::Executor(create_mock_key_pair()));
+    let message_codec = MessageCodec::new(MessageSignParam::Executor);
     message_codec.serialize_attribute(&attribute).unwrap()
 }
 
@@ -78,7 +81,7 @@ fn create_mock_companion_device_token(expire_time: u64) -> CompanionDeviceToken 
     CompanionDeviceToken {
         template_id: 123,
         processor_type: ProcessorType::Default,
-        token: [1u8; TOKEN_KEY_LEN],
+        token: SecretBox::new([1u8; TOKEN_KEY_LEN]),
         atl: AuthTrustLevel::Atl3,
         expire_time,
         issue_time: 0,
@@ -95,8 +98,9 @@ fn mock_set_crypto_engine() {
 
 fn mock_set_misc_manager() {
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Ok(create_mock_key_pair()));
+    mock_misc_manager.expect_get_local_pub_key().returning(|| Ok(create_mock_key_pair().pub_key.clone()));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 }
 
@@ -527,15 +531,15 @@ fn host_token_auth_request_begin_test_aes_gcm_encrypt_fail() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
     mock_companion_device_db_manager.expect_get_token().returning(|| Ok(create_mock_companion_device_token(1000)));
-    mock_companion_device_db_manager
-        .expect_read_device_sk()
-        .returning(|| Ok(vec![CompanionDeviceSk {
+    mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
+        Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
-            sk: [0u8; SHARE_KEY_LEN],
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
             kdf_algorithm: 1,
             aead_algorithm: 1,
             mac_algorithm: 1,
-        }]));
+        }])
+    });
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
     mock_set_time_keeper(500);
 
@@ -595,8 +599,9 @@ fn host_token_auth_request_end_test_get_token_fail() {
     mock_companion_device_db_manager.expect_get_token().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
+    // The framework reply is signed on failure; MiscManager errors fail end().
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Err(ErrorCode::GeneralError));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let input = HostBeginTokenAuthInputFfi {
@@ -640,8 +645,9 @@ fn host_token_auth_request_end_test_hmac_sha256_fail() {
     mock_companion_device_db_manager.expect_get_token().returning(|| Ok(create_mock_companion_device_token(1000)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
+    // The framework reply is signed on failure; MiscManager errors fail end().
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Err(ErrorCode::GeneralError));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let input = HostBeginTokenAuthInputFfi {
@@ -685,8 +691,9 @@ fn host_token_auth_request_end_test_hmac_verification_fail() {
     mock_companion_device_db_manager.expect_get_token().returning(|| Ok(create_mock_companion_device_token(1000)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
+    // The framework reply is signed on failure; MiscManager errors fail end().
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Err(ErrorCode::GeneralError));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let input = HostBeginTokenAuthInputFfi {
@@ -716,10 +723,8 @@ fn host_token_auth_request_end_test_hmac_verification_fail() {
 }
 
 #[test]
-fn host_token_auth_request_end_test_get_local_key_pair_fail() {
+fn host_token_auth_request_end_test_sign_with_local_pri_key_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("host_token_auth_request_end_test_get_local_key_pair_fail start");
-
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hmac_sha256().returning(|_, _| Ok(vec![1u8, 2, 3, 4, 5]));
@@ -729,8 +734,9 @@ fn host_token_auth_request_end_test_get_local_key_pair_fail() {
     mock_companion_device_db_manager.expect_get_token().returning(|| Ok(create_mock_companion_device_token(1000)));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
+    // The framework reply is signed on failure; MiscManager errors fail end().
     let mut mock_misc_manager = MockMiscManager::new();
-    mock_misc_manager.expect_get_local_key_pair().returning(|| Err(ErrorCode::GeneralError));
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Err(ErrorCode::GeneralError));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 
     let input = HostBeginTokenAuthInputFfi {
@@ -779,6 +785,7 @@ fn host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db() {
     // The capability gate passes, so the flow continues into fwk message validation,
     // which needs the framework public key; the empty message then fails validation.
     let mut mock_misc_manager = MockMiscManager::new();
+    mock_misc_manager.expect_sign_with_local_pri_key().returning(|_| Ok(vec![0xA5u8; 64]));
     mock_misc_manager.expect_get_fwk_pub_key().returning(|| Ok(vec![1u8, 2, 3]));
     MiscManagerRegistry::set(Box::new(mock_misc_manager));
 

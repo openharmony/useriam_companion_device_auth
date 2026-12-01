@@ -17,6 +17,8 @@
 #include <cstring>
 #include <memory>
 
+#include "securec.h"
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -168,6 +170,76 @@ HWTEST_F(SecurityAgentImplTest, CompanionPurgeBindingSignatureChallenge_EncodesC
 
     EXPECT_EQ(agent->CompanionPurgeBindingSignatureChallenge(challenge), ResultCode::SUCCESS);
     EXPECT_EQ(capturedChallenge, challenge);
+}
+
+// ============== CompanionEndDelegateAuth ==============
+HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_HandsAuthTokenToIntactAndDecodesReply, TestSize.Level0)
+{
+    const std::vector<uint8_t> authToken = { 1, 2, 3, 4, 5, 6, 7, 8 };
+    const std::vector<uint8_t> delegateAuthResult = { 0xAA, 0xBB, 0xCC };
+    constexpr int32_t testAuthType = 1;
+    constexpr int32_t testAtl = 2;
+    EXPECT_CALL(*mockCmdAdapter_, InvokeCommand(CommandId::COMPANION_END_DELEGATE_AUTH, _, _, _, _))
+        .WillOnce(Invoke([&](int32_t /*commandId*/, const uint8_t *inputData, uint32_t inputLen, uint8_t *outputData,
+                             uint32_t outputLen) -> ResultCode {
+            EXPECT_EQ(inputLen, sizeof(CompanionEndDelegateAuthInputFfi));
+            EXPECT_GE(outputLen, sizeof(CompanionEndDelegateAuthOutputFfi));
+            const auto *ffiInput = reinterpret_cast<const CompanionEndDelegateAuthInputFfi *>(inputData);
+            EXPECT_EQ(ffiInput->authToken.len, static_cast<uint32_t>(authToken.size()));
+            EXPECT_EQ(memcmp(ffiInput->authToken.data, authToken.data(), authToken.size()), 0);
+            auto *ffiOutput = reinterpret_cast<CompanionEndDelegateAuthOutputFfi *>(outputData);
+            ffiOutput->authType = testAuthType;
+            ffiOutput->atl = testAtl;
+            ffiOutput->secMessage.len = static_cast<uint32_t>(delegateAuthResult.size());
+            EXPECT_EQ(memcpy_s(ffiOutput->secMessage.data, sizeof(ffiOutput->secMessage.data),
+                          delegateAuthResult.data(), delegateAuthResult.size()),
+                EOK);
+            return ResultCode::SUCCESS;
+        }));
+
+    auto agent = SecurityAgentImpl::Create();
+    ASSERT_NE(agent, nullptr);
+
+    CompanionDelegateAuthEndInput input = {};
+    input.requestId = 1;
+    input.resultCode = ResultCode::SUCCESS;
+    input.authToken = authToken;
+    CompanionDelegateAuthEndOutput output = {};
+    EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::SUCCESS);
+    EXPECT_EQ(output.authType, testAuthType);
+    EXPECT_EQ(output.atl, testAtl);
+    EXPECT_EQ(output.delegateAuthResult, delegateAuthResult);
+}
+
+HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_OversizedTokenIsRejectedBeforeInvoke, TestSize.Level0)
+{
+    EXPECT_CALL(*mockCmdAdapter_, InvokeCommand(CommandId::COMPANION_END_DELEGATE_AUTH, _, _, _, _)).Times(0);
+
+    auto agent = SecurityAgentImpl::Create();
+    ASSERT_NE(agent, nullptr);
+
+    CompanionDelegateAuthEndInput input = {};
+    input.requestId = 1;
+    input.resultCode = ResultCode::SUCCESS;
+    input.authToken.assign(MAX_DATA_LEN_1024 + 1, 0x41);
+    CompanionDelegateAuthEndOutput output = {};
+    EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::INVALID_PARAMETERS);
+}
+
+HWTEST_F(SecurityAgentImplTest, CompanionEndDelegateAuth_PropagatesInvokeFailure, TestSize.Level0)
+{
+    EXPECT_CALL(*mockCmdAdapter_, InvokeCommand(CommandId::COMPANION_END_DELEGATE_AUTH, _, _, _, _))
+        .WillOnce(Return(ResultCode::GENERAL_ERROR));
+
+    auto agent = SecurityAgentImpl::Create();
+    ASSERT_NE(agent, nullptr);
+
+    CompanionDelegateAuthEndInput input = {};
+    input.requestId = 1;
+    input.resultCode = ResultCode::SUCCESS;
+    input.authToken = { 1, 2, 3 };
+    CompanionDelegateAuthEndOutput output = {};
+    EXPECT_EQ(agent->CompanionEndDelegateAuth(input, output), ResultCode::GENERAL_ERROR);
 }
 
 } // namespace

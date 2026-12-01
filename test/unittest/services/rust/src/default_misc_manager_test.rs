@@ -19,6 +19,7 @@ const FILE_ID: u16 = TestFileId::DefaultMiscManagerTest as u16;
 use crate::common::constants::ErrorCode;
 use crate::common::types::Udid;
 use crate::impls::default_misc_manager::DefaultMiscManager;
+use crate::impls::openssl_crypto_engine::OpenSSLCryptoEngine;
 use crate::log_i;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::misc_manager::MiscManager;
@@ -31,7 +32,7 @@ fn create_test_udid(id: u8) -> Udid {
 }
 
 fn create_test_key_pair() -> KeyPair {
-    KeyPair { pub_key: vec![1u8, 2, 3, 4], pri_key: vec![5u8, 6, 7, 8] }
+    KeyPair { pub_key: vec![1u8, 2, 3, 4], pri_key: vec![5u8, 6, 7, 8].into() }
 }
 
 fn mock_set_crypto_engine_success() {
@@ -84,7 +85,7 @@ fn default_misc_manager_get_distribute_key_test_crypto_error() {
     let peer_udid = create_test_udid(2);
 
     let result = manager.get_distribute_key(local_udid, peer_udid);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert!(result == Err(ErrorCode::GeneralError));
 }
 
 #[test]
@@ -98,22 +99,57 @@ fn default_misc_manager_set_local_key_pair_test_success() {
     let result = manager.set_local_key_pair(key_pair.clone());
     assert!(result.is_ok());
 
-    let retrieved = manager.get_local_key_pair();
+    // The private key stays internal; only the public key and signing operation are exposed.
+    let retrieved = manager.get_local_pub_key();
     assert!(retrieved.is_ok());
-    let retrieved_key = retrieved.unwrap();
-    assert_eq!(retrieved_key.pub_key, key_pair.pub_key);
-    assert_eq!(retrieved_key.pri_key, key_pair.pri_key);
+    assert_eq!(retrieved.unwrap(), key_pair.pub_key);
+
+    let expected_pri_key = key_pair.pri_key.clone();
+    let mut mock_crypto_engine = MockCryptoEngine::new();
+    mock_crypto_engine.expect_ed25519_sign().returning(move |pri_key: &[u8], data: &[u8]| {
+        assert_eq!(pri_key, expected_pri_key.as_slice());
+        assert_eq!(data, b"payload");
+        Ok(vec![9u8; 64])
+    });
+    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
+    let signature = manager.sign_with_local_pri_key(b"payload");
+    assert!(signature.is_ok());
+    assert_eq!(signature.unwrap(), vec![9u8; 64]);
 }
 
 #[test]
-fn default_misc_manager_get_local_key_pair_test_not_set() {
+fn default_misc_manager_sign_with_local_pri_key_test_verifies_with_local_pub_key() {
     let _guard = ut_registry_guard!();
-    log_i!("default_misc_manager_get_local_key_pair_test_not_set start");
+    CryptoEngineRegistry::set(Box::new(OpenSSLCryptoEngine::new()));
 
+    let mut manager = DefaultMiscManager::new();
+    let key_pair = CryptoEngineRegistry::get().generate_ed25519_key_pair();
+    assert!(key_pair.is_ok());
+    assert!(manager.set_local_key_pair(key_pair.unwrap()).is_ok());
+
+    let signature = manager.sign_with_local_pri_key(b"payload");
+    assert!(signature.is_ok());
+    let pub_key = manager.get_local_pub_key();
+    assert!(pub_key.is_ok());
+    let (signature, pub_key) = (signature.unwrap(), pub_key.unwrap());
+
+    let engine = CryptoEngineRegistry::get();
+    assert_eq!(engine.ed25519_verify(&pub_key, b"payload", &signature), Ok(()));
+    assert!(engine.ed25519_verify(&pub_key, b"payload2", &signature).is_err());
+
+    let other = CryptoEngineRegistry::get().generate_ed25519_key_pair();
+    assert!(other.is_ok());
+    let other = other.unwrap();
+    assert!(engine.ed25519_verify(&other.pub_key, b"payload", &signature).is_err());
+}
+
+#[test]
+fn default_misc_manager_get_local_pub_key_test_not_set() {
+    let _guard = ut_registry_guard!();
     let manager = DefaultMiscManager::new();
 
-    let result = manager.get_local_key_pair();
-    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(manager.get_local_pub_key(), Err(ErrorCode::GeneralError));
+    assert_eq!(manager.sign_with_local_pri_key(b"payload"), Err(ErrorCode::GeneralError));
 }
 
 #[test]

@@ -15,7 +15,8 @@
 
 use crate::common::constants::ErrorCode;
 
-use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
+use crate::traits::crypto_engine::CryptoEngineRegistry;
+use crate::traits::misc_manager::MiscManagerRegistry;
 
 use crate::traits::log_trace::RustFileId;
 use crate::utils::{Attribute, AttributeKey};
@@ -24,7 +25,7 @@ use crate::{log_e, p};
 pub(crate) const FILE_ID: u16 = RustFileId::MessageCodec as u16;
 pub enum MessageSignParam {
     NoSign,
-    Executor(KeyPair),
+    Executor,
     Framework(Vec<u8>),
 }
 
@@ -44,9 +45,9 @@ impl MessageCodec {
 
         match &self.sign_param {
             MessageSignParam::NoSign => {},
-            MessageSignParam::Executor(key_pair) => {
+            MessageSignParam::Executor => {
                 let signature_bytes =
-                    CryptoEngineRegistry::get().ed25519_sign(&key_pair.pri_key, &data_attr_bytes).map_err(|e| p!(e))?;
+                    MiscManagerRegistry::get().sign_with_local_pri_key(&data_attr_bytes).map_err(|e| p!(e))?;
                 data_and_sign_attr.set_u8_slice(AttributeKey::AttrSignature, &signature_bytes);
             },
             MessageSignParam::Framework(_) => {
@@ -69,12 +70,11 @@ impl MessageCodec {
         let data_bytes = data_and_sign_attr.get_u8_slice(AttributeKey::AttrData).map_err(|e| p!(e))?;
         match &self.sign_param {
             MessageSignParam::NoSign => {},
-            MessageSignParam::Executor(key_pair) => {
+            MessageSignParam::Executor => {
                 let signature_bytes =
                     data_and_sign_attr.get_u8_slice(AttributeKey::AttrSignature).map_err(|e| p!(e))?;
-                CryptoEngineRegistry::get()
-                    .ed25519_verify(&key_pair.pub_key, data_bytes, signature_bytes)
-                    .map_err(|e| p!(e))?;
+                let pub_key = MiscManagerRegistry::get().get_local_pub_key().map_err(|e| p!(e))?;
+                CryptoEngineRegistry::get().ed25519_verify(&pub_key, data_bytes, signature_bytes).map_err(|e| p!(e))?;
             },
             MessageSignParam::Framework(pub_key) => {
                 let signature_bytes =

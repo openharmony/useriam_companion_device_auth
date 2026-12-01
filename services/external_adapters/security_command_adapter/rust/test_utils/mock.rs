@@ -24,6 +24,7 @@
 //! ```
 
 use crate::common::constants::*;
+use crate::common::secret::SecretVec;
 use crate::common::types::*;
 use crate::traits::crypto_engine::{AesGcmParam, AesGcmResult, KeyPair};
 use crate::traits::event_manager::Event;
@@ -374,44 +375,6 @@ impl<R> Default for ExpectationMutSlice1Seq<R> {
     }
 }
 
-/// Expectation for methods with AesGcmResult reference parameter
-/// Allows tests to access the full AesGcmResult structure
-pub struct ExpectationAesGcmResult<R> {
-    expectations: RefCell<Vec<Box<dyn FnMut(&AesGcmResult) -> R>>>,
-}
-
-impl<R> ExpectationAesGcmResult<R> {
-    pub fn new() -> Self {
-        Self { expectations: RefCell::new(Vec::new()) }
-    }
-
-    pub fn returning<F>(&self, f: F)
-    where
-        F: FnMut(&AesGcmResult) -> R + 'static,
-    {
-        self.expectations.borrow_mut().push(Box::new(f));
-    }
-
-    pub fn call<'a>(&self, arg: &'a AesGcmResult) -> R {
-        let mut expectations = self.expectations.borrow_mut();
-        if expectations.is_empty() {
-            panic!("No expectation set for this method call");
-        }
-        if expectations.len() == 1 {
-            (expectations[0])(unsafe { std::mem::transmute::<&'a AesGcmResult, &'static AesGcmResult>(arg) })
-        } else {
-            let mut f = expectations.remove(0);
-            f(unsafe { std::mem::transmute::<&'a AesGcmResult, &'static AesGcmResult>(arg) })
-        }
-    }
-}
-
-impl<R> Default for ExpectationAesGcmResult<R> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 /// Expectation for methods with AesGcmParam reference parameter
 pub struct ExpectationAesGcmParam<R> {
     expectations: RefCell<Vec<Box<dyn FnMut(&AesGcmParam) -> R>>>,
@@ -600,9 +563,10 @@ impl crate::traits::storage_io::StorageIo for MockStorageIo {
 /// For simplicity, parameters are ignored
 #[cfg(any(test, feature = "test-utils"))]
 pub struct MockMiscManager {
-    get_distribute_key: Expectation0<Result<Vec<u8>, ErrorCode>>,
+    get_distribute_key: Expectation0<Result<SecretVec, ErrorCode>>,
     set_local_key_pair: Expectation0<Result<(), ErrorCode>>,
-    get_local_key_pair: Expectation0<Result<KeyPair, ErrorCode>>,
+    sign_with_local_pri_key: ExpectationSlice1<Result<Vec<u8>, ErrorCode>>,
+    get_local_pub_key: Expectation0<Result<Vec<u8>, ErrorCode>>,
     set_fwk_pub_key: Expectation0<Result<(), ErrorCode>>,
     get_fwk_pub_key: Expectation0<Result<Vec<u8>, ErrorCode>>,
 }
@@ -613,13 +577,14 @@ impl MockMiscManager {
         Self {
             get_distribute_key: Expectation0::new(),
             set_local_key_pair: Expectation0::new(),
-            get_local_key_pair: Expectation0::new(),
+            sign_with_local_pri_key: ExpectationSlice1::new(),
+            get_local_pub_key: Expectation0::new(),
             set_fwk_pub_key: Expectation0::new(),
             get_fwk_pub_key: Expectation0::new(),
         }
     }
 
-    pub fn expect_get_distribute_key(&mut self) -> &mut Expectation0<Result<Vec<u8>, ErrorCode>> {
+    pub fn expect_get_distribute_key(&mut self) -> &mut Expectation0<Result<SecretVec, ErrorCode>> {
         &mut self.get_distribute_key
     }
 
@@ -627,8 +592,12 @@ impl MockMiscManager {
         &mut self.set_local_key_pair
     }
 
-    pub fn expect_get_local_key_pair(&mut self) -> &mut Expectation0<Result<KeyPair, ErrorCode>> {
-        &mut self.get_local_key_pair
+    pub fn expect_sign_with_local_pri_key(&mut self) -> &mut ExpectationSlice1<Result<Vec<u8>, ErrorCode>> {
+        &mut self.sign_with_local_pri_key
+    }
+
+    pub fn expect_get_local_pub_key(&mut self) -> &mut Expectation0<Result<Vec<u8>, ErrorCode>> {
+        &mut self.get_local_pub_key
     }
 
     pub fn expect_set_fwk_pub_key(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
@@ -642,7 +611,7 @@ impl MockMiscManager {
 
 #[cfg(any(test, feature = "test-utils"))]
 impl crate::traits::misc_manager::MiscManager for MockMiscManager {
-    fn get_distribute_key(&self, _local_udid: Udid, _peer_udid: Udid) -> Result<Vec<u8>, ErrorCode> {
+    fn get_distribute_key(&self, _local_udid: Udid, _peer_udid: Udid) -> Result<SecretVec, ErrorCode> {
         self.get_distribute_key.call()
     }
 
@@ -650,8 +619,12 @@ impl crate::traits::misc_manager::MiscManager for MockMiscManager {
         self.set_local_key_pair.call()
     }
 
-    fn get_local_key_pair(&self) -> Result<KeyPair, ErrorCode> {
-        self.get_local_key_pair.call()
+    fn sign_with_local_pri_key(&self, data: &[u8]) -> Result<Vec<u8>, ErrorCode> {
+        self.sign_with_local_pri_key.call(data)
+    }
+
+    fn get_local_pub_key(&self) -> Result<Vec<u8>, ErrorCode> {
+        self.get_local_pub_key.call()
     }
 
     fn set_fwk_pub_key(&mut self, _pub_key: Vec<u8>) -> Result<(), ErrorCode> {
@@ -677,7 +650,7 @@ pub struct MockCryptoEngine {
     sha256: ExpectationSlice1<Result<Vec<u8>, ErrorCode>>,
     secure_random: ExpectationMutSlice1<Result<(), ErrorCode>>,
     aes_gcm_encrypt: ExpectationSliceAesGcmParam<Result<AesGcmResult, ErrorCode>>,
-    aes_gcm_decrypt: ExpectationAesGcmResult<Result<Vec<u8>, ErrorCode>>,
+    aes_gcm_decrypt: ExpectationSlice1<Result<Vec<u8>, ErrorCode>>,
     hkdf: ExpectationSlice2<Result<Vec<u8>, ErrorCode>>,
     x25519_ecdh: Expectation0<Result<Vec<u8>, ErrorCode>>,
     generate_x25519_key_pair: Expectation0<Result<KeyPair, ErrorCode>>,
@@ -698,7 +671,7 @@ impl MockCryptoEngine {
             sha256: ExpectationSlice1::new(),
             secure_random: ExpectationMutSlice1::new(),
             aes_gcm_encrypt: ExpectationSliceAesGcmParam::new(),
-            aes_gcm_decrypt: ExpectationAesGcmResult::new(),
+            aes_gcm_decrypt: ExpectationSlice1::new(),
             hkdf: ExpectationSlice2::new(),
             x25519_ecdh: Expectation0::new(),
             generate_x25519_key_pair: Expectation0::new(),
@@ -749,7 +722,7 @@ impl MockCryptoEngine {
         &mut self.aes_gcm_encrypt
     }
 
-    pub fn expect_aes_gcm_decrypt(&mut self) -> &mut ExpectationAesGcmResult<Result<Vec<u8>, ErrorCode>> {
+    pub fn expect_aes_gcm_decrypt(&mut self) -> &mut ExpectationSlice1<Result<Vec<u8>, ErrorCode>> {
         &mut self.aes_gcm_decrypt
     }
 
@@ -772,13 +745,12 @@ impl crate::traits::crypto_engine::CryptoEngine for MockCryptoEngine {
         self.generate_ed25519_key_pair.call()
     }
 
-    fn ed25519_sign(&self, _pri_key: &[u8], data: &[u8]) -> Result<Vec<u8>, ErrorCode> {
-        // tests ignore the key param
-        self.ed25519_sign.call(&[], data)
+    fn ed25519_sign(&self, pri_key: &[u8], data: &[u8]) -> Result<Vec<u8>, ErrorCode> {
+        self.ed25519_sign.call(pri_key, data)
     }
 
-    fn ed25519_verify(&self, _pub_key: &[u8], _data: &[u8], _sign: &[u8]) -> Result<(), ErrorCode> {
-        self.ed25519_verify.call(&[], &[])
+    fn ed25519_verify(&self, pub_key: &[u8], data: &[u8], _sign: &[u8]) -> Result<(), ErrorCode> {
+        self.ed25519_verify.call(pub_key, data)
     }
 
     fn generate_p256_key_pair(&self) -> Result<KeyPair, ErrorCode> {
@@ -814,8 +786,13 @@ impl crate::traits::crypto_engine::CryptoEngine for MockCryptoEngine {
         self.aes_gcm_encrypt.call(plaintext, aes_gcm_param)
     }
 
-    fn aes_gcm_decrypt(&self, _aes_gcm_param: &AesGcmParam, result: &AesGcmResult) -> Result<Vec<u8>, ErrorCode> {
-        self.aes_gcm_decrypt.call(result)
+    fn aes_gcm_decrypt(
+        &self,
+        _aes_gcm_param: &AesGcmParam,
+        ciphertext: &[u8],
+        _tag: &[u8; AES_GCM_TAG_SIZE],
+    ) -> Result<SecretVec, ErrorCode> {
+        self.aes_gcm_decrypt.call(ciphertext).map(SecretVec::from)
     }
 
     fn hkdf(&self, _salt: &[u8], _key: &[u8]) -> Result<Vec<u8>, ErrorCode> {
@@ -1167,6 +1144,7 @@ pub struct MockHostBindingDbManager {
     read_device_db: Expectation0<Result<(), ErrorCode>>,
     read_device_token: Expectation0<Result<crate::traits::db_manager::HostBindingToken, ErrorCode>>,
     write_device_token: Expectation0<Result<(), ErrorCode>>,
+    write_device_token_observer: RefCell<Option<Box<dyn FnMut(i32, &crate::traits::db_manager::HostBindingToken)>>>,
     delete_device_token: Expectation0<Result<(), ErrorCode>>,
     is_device_token_valid: Expectation0<Result<bool, ErrorCode>>,
     read_device_sk: Expectation0<Result<crate::traits::db_manager::HostBindingSk, ErrorCode>>,
@@ -1192,6 +1170,7 @@ impl MockHostBindingDbManager {
             read_device_db: Expectation0::new(),
             read_device_token: Expectation0::new(),
             write_device_token: Expectation0::new(),
+            write_device_token_observer: RefCell::new(None),
             delete_device_token: Expectation0::new(),
             is_device_token_valid: Expectation0::new(),
             read_device_sk: Expectation0::new(),
@@ -1239,6 +1218,12 @@ impl MockHostBindingDbManager {
     }
     pub fn expect_write_device_token(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
         &mut self.write_device_token
+    }
+    pub fn observe_write_device_token(
+        &mut self,
+        observer: impl FnMut(i32, &crate::traits::db_manager::HostBindingToken) + 'static,
+    ) {
+        *self.write_device_token_observer.borrow_mut() = Some(Box::new(observer));
     }
     pub fn expect_delete_device_token(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
         &mut self.delete_device_token
@@ -1312,9 +1297,12 @@ impl crate::traits::host_binding_db_manager::HostBindingDbManager for MockHostBi
     }
     fn write_device_token(
         &self,
-        _binding_id: i32,
-        _token: &crate::traits::db_manager::HostBindingToken,
+        binding_id: i32,
+        token: &crate::traits::db_manager::HostBindingToken,
     ) -> Result<(), ErrorCode> {
+        if let Some(observer) = self.write_device_token_observer.borrow_mut().as_mut() {
+            observer(binding_id, token);
+        }
         self.write_device_token.call()
     }
     fn delete_device_token(&self, _binding_id: i32) -> Result<(), ErrorCode> {

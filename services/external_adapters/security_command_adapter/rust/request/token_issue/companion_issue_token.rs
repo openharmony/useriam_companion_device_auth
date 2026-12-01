@@ -13,9 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE, validate_secure_protocol_id,
-};
+use crate::common::constants::{ErrorCode, ProcessorType, CHALLENGE_LEN, HKDF_SALT_SIZE, validate_secure_protocol_id};
 use crate::entry::companion_device_auth_ffi::CompanionPreIssueTokenInputFfi;
 use crate::jobs::host_binding_db_helper;
 use crate::request::jobs::common_message::SecIssueToken;
@@ -34,18 +32,11 @@ pub struct PreIssueParam {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct TokenInfo {
-    pub token: Vec<u8>,
-    pub atl: AuthTrustLevel,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct CompanionDeviceIssueTokenRequest {
     pub request_id: i32,
     pub binding_id: i32,
     pub secure_protocol_id: u16,
     pub pre_issue_param: PreIssueParam,
-    pub token_info: TokenInfo,
     pub session_key: Vec<u8>,
     pub aead_algorithm: u16,
 }
@@ -67,7 +58,6 @@ impl CompanionDeviceIssueTokenRequest {
                 salt: [0u8; HKDF_SALT_SIZE],
                 companion_challenge: u64::from_ne_bytes(challenge),
             },
-            token_info: TokenInfo { token: Vec::new(), atl: AuthTrustLevel::Atl0 },
             session_key: Vec::new(),
             aead_algorithm: 0,
         })
@@ -93,43 +83,18 @@ impl CompanionDeviceIssueTokenRequest {
         Ok(output)
     }
 
-    fn decode_sec_token_issue_request(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
+    fn decode_sec_token_issue_request(&self, sec_message: &[u8]) -> Result<HostBindingToken, ErrorCode> {
         let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
         let issue_token =
             SecIssueToken::decrypt_issue_token(sec_message, processor_type, &self.session_key, self.aead_algorithm)?;
 
-        if issue_token.challenge != self.pre_issue_param.companion_challenge {
-            log_e!("Challenge verification failed");
-            return Err(ErrorCode::GeneralError);
-        }
-
-        self.token_info = TokenInfo {
-            token: issue_token.token,
-            atl: AuthTrustLevel::try_from(issue_token.atl).map_err(|_| {
-                log_e!("Invalid ATL value: {}", issue_token.atl);
-                ErrorCode::GeneralError
-            })?,
-        };
-        Ok(())
+        issue_token.into_host_binding_token(self.pre_issue_param.companion_challenge)
     }
 
     fn encode_sec_token_issue_reply(&mut self) -> Result<Vec<u8>, ErrorCode> {
         let issue_token_reply = Box::new(SecIssueTokenReply { result: ErrorCode::Success as i32 });
         let output = issue_token_reply.encode(ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?)?;
         Ok(output)
-    }
-
-    fn store_token(&self) -> Result<(), ErrorCode> {
-        let token_info = HostBindingToken {
-            token: self.token_info.token.clone().try_into().map_err(|e| {
-                log_e!("try_into fail: {:?}", e);
-                ErrorCode::GeneralError
-            })?,
-            atl: self.token_info.atl,
-        };
-
-        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
-        Ok(())
     }
 }
 
@@ -165,12 +130,12 @@ impl Request for CompanionDeviceIssueTokenRequest {
             return Err(ErrorCode::BadParam);
         };
 
-        self.decode_sec_token_issue_request(ffi_input.sec_message.as_slice()?)?;
+        let token_info = self.decode_sec_token_issue_request(ffi_input.sec_message.as_slice()?)?;
 
         let sec_message = self.encode_sec_token_issue_reply()?;
-        self.store_token()?;
+        HostBindingDbManagerRegistry::get_mut().write_device_token(self.binding_id, &token_info)?;
 
-        ffi_output.atl = self.token_info.atl as i32;
+        ffi_output.atl = token_info.atl as i32;
         ffi_output.sec_message.copy_from_vec(&sec_message)?;
         Ok(())
     }

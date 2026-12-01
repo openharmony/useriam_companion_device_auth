@@ -17,10 +17,10 @@ use crate::traits::log_trace::TestFileId;
 const FILE_ID: u16 = TestFileId::CompanionIssueTokenTest as u16;
 
 use crate::common::constants::*;
+use crate::common::secret::SecretBox;
 use crate::entry::companion_device_auth_ffi::{
-    BindingSignatureProofFfi,
-    CompanionPreIssueTokenInputFfi, CompanionProcessIssueTokenInputFfi, CompanionProcessTokenAuthInputFfi,
-    DataArray1024Ffi,
+    BindingSignatureProofFfi, CompanionPreIssueTokenInputFfi, CompanionProcessIssueTokenInputFfi,
+    CompanionProcessTokenAuthInputFfi, DataArray1024Ffi,
 };
 use crate::log_i;
 use crate::request::jobs::common_message::SecIssueToken;
@@ -32,6 +32,11 @@ use crate::traits::host_binding_db_manager::{HostBindingDbManagerRegistry, MockH
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::ut_registry_guard;
 use std::boxed::Box;
+use crate::jobs::message_crypto;
+use crate::request::jobs::common_message::SecCommonRequest;
+use crate::utils::{Attribute, AttributeKey};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 fn create_valid_pre_issue_request(salt: &[u8; HKDF_SALT_SIZE]) -> Vec<u8> {
     let request = SecPreIssueRequest { salt: *salt };
@@ -39,7 +44,7 @@ fn create_valid_pre_issue_request(salt: &[u8; HKDF_SALT_SIZE]) -> Vec<u8> {
 }
 
 fn create_valid_issue_token_message(challenge: u64, atl: i32, session_key: &[u8]) -> Vec<u8> {
-    let issue_token = SecIssueToken { challenge, atl, token: vec![1u8; TOKEN_KEY_LEN] };
+    let issue_token = SecIssueToken { challenge, atl, token: SecretBox::new([1u8; TOKEN_KEY_LEN]) };
     issue_token.encrypt_issue_token(&[1u8; HKDF_SALT_SIZE], ProcessorType::Default, session_key, 1).unwrap()
 }
 
@@ -47,7 +52,7 @@ fn mock_set_crypto_engine() {
     let mut mock_crypto_engine = MockCryptoEngine::new();
     mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
     mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|_aes_gcm_result| Ok(_aes_gcm_result.ciphertext.clone()));
+    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
     mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
         Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
     });
@@ -154,9 +159,7 @@ fn companion_issue_token_request_begin_test_get_session_key_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
     mock_host_binding_db_manager.expect_read_device_sk().returning(|| Err(ErrorCode::NotFound));
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
@@ -189,15 +192,15 @@ fn companion_issue_token_request_begin_test_hkdf_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
-    mock_host_binding_db_manager
-        .expect_get_device_by_binding_id()
-        .returning(|| Ok(mock_enrolled_binding()));
-    mock_host_binding_db_manager.expect_read_device_sk().returning(|| Ok(HostBindingSk {
-        sk: [0u8; SHARE_KEY_LEN],
-        kdf_algorithm: 1,
-        aead_algorithm: 1,
-        mac_algorithm: 1,
-    }));
+    mock_host_binding_db_manager.expect_get_device_by_binding_id().returning(|| Ok(mock_enrolled_binding()));
+    mock_host_binding_db_manager.expect_read_device_sk().returning(|| {
+        Ok(HostBindingSk {
+            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
+            kdf_algorithm: 1,
+            aead_algorithm: 1,
+            mac_algorithm: 1,
+        })
+    });
     HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
 
     let salt = [1u8; HKDF_SALT_SIZE];
@@ -249,6 +252,8 @@ fn companion_issue_token_request_end_test_challenge_mismatch() {
     log_i!("companion_issue_token_request_end_test_challenge_mismatch start");
 
     mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
 
     let input = CompanionPreIssueTokenInputFfi {
         binding_signature_proof: BindingSignatureProofFfi::default(),
@@ -275,6 +280,7 @@ fn companion_issue_token_request_end_test_challenge_mismatch() {
     let param = RequestParam::CompanionIssueTokenEnd(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }
 
 #[test]
@@ -283,6 +289,8 @@ fn companion_issue_token_request_end_test_atl_try_from_fail() {
     log_i!("companion_issue_token_request_end_test_atl_try_from_fail start");
 
     mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
 
     let input = CompanionPreIssueTokenInputFfi {
         binding_signature_proof: BindingSignatureProofFfi::default(),
@@ -309,6 +317,7 @@ fn companion_issue_token_request_end_test_atl_try_from_fail() {
     let param = RequestParam::CompanionIssueTokenEnd(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }
 
 #[test]
@@ -401,5 +410,77 @@ fn companion_issue_token_request_new_test_unsupported_secure_protocol_id() {
     };
 
     let result = CompanionDeviceIssueTokenRequest::new(&input);
-    assert_eq!(result, Err(ErrorCode::SecureProtocolNotSupported));
+    assert_eq!(result.err(), Some(ErrorCode::SecureProtocolNotSupported));
+}
+
+/// What the host-binding DB mock saw being written.
+#[derive(Default)]
+struct TokenWrites {
+    count: Cell<usize>,
+    last_atl: RefCell<Option<AuthTrustLevel>>,
+}
+
+/// Accepts token writes and records their ATL for assertions.
+fn mock_host_binding_db_recording_token_writes(writes: &Rc<TokenWrites>) {
+    let writes = Rc::clone(writes);
+    let mut mock_host_binding_db_manager = MockHostBindingDbManager::new();
+    mock_host_binding_db_manager.observe_write_device_token(move |_, token| {
+        writes.count.set(writes.count.get() + 1);
+        *writes.last_atl.borrow_mut() = Some(token.atl);
+    });
+    mock_host_binding_db_manager.expect_write_device_token().returning(|| Ok(()));
+    HostBindingDbManagerRegistry::set(Box::new(mock_host_binding_db_manager));
+}
+
+/// Encodes an arbitrary-length token to exercise fixed-size decoding.
+fn create_issue_token_message_with_token_len(challenge: u64, atl: i32, token_len: usize, session_key: &[u8]) -> Vec<u8> {
+    let mut attribute = Attribute::new();
+    attribute.set_u64(AttributeKey::AttrCompanionChallenge, challenge);
+    attribute.set_u8_slice(AttributeKey::AttrToken, &vec![1u8; token_len]);
+    attribute.set_i32(AttributeKey::AttrAuthTrustLevel, atl);
+    let plaintext = attribute.to_secret_bytes().unwrap();
+    let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(1, plaintext.as_slice(), session_key).unwrap();
+    let request = SecCommonRequest { salt: [1u8; HKDF_SALT_SIZE], tag, iv, encrypt_data };
+    request.encode(ProcessorType::Default).unwrap()
+}
+
+#[test]
+fn companion_issue_token_request_end_test_token_length_invalid() {
+    let _guard = ut_registry_guard!();
+    mock_set_crypto_engine();
+    let writes = Rc::new(TokenWrites::default());
+    mock_host_binding_db_recording_token_writes(&writes);
+
+    let input = CompanionPreIssueTokenInputFfi {
+        binding_signature_proof: BindingSignatureProofFfi::default(),
+        request_id: 1,
+        binding_id: 123,
+        secure_protocol_id: 1,
+        sec_message: DataArray1024Ffi::default(),
+    };
+
+    let mut request = CompanionDeviceIssueTokenRequest::new(&input).unwrap();
+    request.aead_algorithm = 1;
+    request.pre_issue_param.companion_challenge = 0;
+
+    let sec_message = create_issue_token_message_with_token_len(
+        0,
+        AuthTrustLevel::Atl3 as i32,
+        TOKEN_KEY_LEN - 1,
+        &request.session_key,
+    );
+
+    let end_input = CompanionProcessIssueTokenInputFfi {
+        binding_id: 123,
+        binding_signature_proof: BindingSignatureProofFfi::default(),
+        request_id: 1,
+        secure_protocol_id: 1,
+        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
+    };
+
+    let mut output = crate::entry::companion_device_auth_ffi::CompanionProcessIssueTokenOutputFfi::default();
+    let param = RequestParam::CompanionIssueTokenEnd(&end_input, &mut output);
+    let result = request.end(param);
+    assert_eq!(result, Err(ErrorCode::GeneralError));
+    assert_eq!(writes.count.get(), 0);
 }

@@ -20,6 +20,7 @@ companion_device_auth_rust_service_local_sources = [
   "common/algorithm.rs",
   "common/constants.rs",
   "common/mod.rs",
+  "common/secret.rs",
   "common/types.rs",
   "entry/companion_device_auth_entry.rs",
   "entry/companion_device_auth_ffi.rs",
