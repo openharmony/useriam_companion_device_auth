@@ -186,10 +186,10 @@ bool SoftBusConnectionManager::OpenConnection(const std::string &connectionName,
     pendingOpens_.try_emplace(connectionName, PendingOpen { requestTimeMs.value(), networkId });
     CheckPendingOpenMonitor();
     GetSoftBusCoordinatorAdapter().RequestResource(connectionName, networkId, connectionMode,
-        [weakSelf = weak_from_this(), connectionName, physicalDeviceKey, networkId](bool canConnect) {
+        [weakSelf = weak_from_this(), connectionName, physicalDeviceKey, networkId, connectionMode](bool canConnect) {
             auto self = weakSelf.lock();
             ENSURE_OR_RETURN(self != nullptr);
-            self->HandleCanConnectResult(connectionName, physicalDeviceKey, networkId, canConnect);
+            self->HandleCanConnectResult(connectionName, physicalDeviceKey, networkId, connectionMode, canConnect);
         });
 
     IAM_LOGI("OpenConnection accepted, waiting for coordinator: %{public}s", connectionName.c_str());
@@ -244,7 +244,8 @@ void SoftBusConnectionManager::CheckPendingOpenMonitor()
 }
 
 void SoftBusConnectionManager::HandleCanConnectResult(const std::string &connectionName,
-    const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId, bool canConnect)
+    const PhysicalDeviceKey &physicalDeviceKey, const std::string &networkId, ConnectionMode connectionMode,
+    bool canConnect)
 {
     if (!canConnect) {
         IAM_LOGE("coordinator rejected connect: %{public}s", connectionName.c_str());
@@ -283,7 +284,7 @@ void SoftBusConnectionManager::HandleCanConnectResult(const std::string &connect
     }
 
     auto connection = std::make_shared<SoftbusConnection>(socketId.value(), connectionName, physicalDeviceKey,
-        networkId, weak_from_this());
+        networkId, connectionMode, weak_from_this());
     if (connection == nullptr) {
         IAM_LOGE("Failed to create connection object");
         GetSoftBusAdapter().ShutdownSocket(socketId.value());

@@ -87,9 +87,10 @@ public:
 // Records the resource hooks so tests can assert what the ext would have been told.
 class ResourceHookSpyAdapter final : public SoftBusCoordinatorAdapterImpl {
 public:
-    void OnFirstConnectionAdded(const std::string &networkId) override
+    void OnFirstConnectionAdded(const ConnectionEntry &entry) override
     {
-        acquired.push_back(networkId);
+        acquired.push_back(entry.networkId);
+        acquiredModes.push_back(entry.connectionMode);
     }
 
     void OnLastConnectionRemoved(const std::string &networkId) override
@@ -98,6 +99,7 @@ public:
     }
 
     std::vector<std::string> acquired;
+    std::vector<ConnectionMode> acquiredModes;
     std::vector<std::string> released;
 };
 
@@ -445,7 +447,7 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, HandleServiceUnavailable_001, TestSize.L
     auto subscription = adapter_->RegisterDisconnectRequestedCallback(
         [&received](const std::string &networkId) { received.push_back(networkId); });
     ASSERT_NE(subscription, nullptr);
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
     TaskRunnerManager::GetInstance().EnsureAllTaskExecuted();
 
     // Service death settles every pending apply as denied and leaves subscribers untouched.
@@ -603,12 +605,12 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, RegisterDisconnectRequestedCallback_004,
 HWTEST_F(SoftBusCoordinatorAdapterTest, AddConnection_001, TestSize.Level0)
 {
     MockGuard guard;
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
     ASSERT_EQ(adapter_->activeConnections_.size(), 1);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     // A duplicate connectionName is ignored even for a different networkId.
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_OTHER_NETWORK_ID);
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_OTHER_NETWORK_ID, ConnectionMode::FOREGROUND);
     EXPECT_EQ(adapter_->activeConnections_.size(), 1);
     EXPECT_EQ(adapter_->activeConnections_.front().networkId, TEST_NETWORK_ID);
     TaskRunnerManager::GetInstance().ExecuteAll();
@@ -617,9 +619,9 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, AddConnection_001, TestSize.Level0)
 HWTEST_F(SoftBusCoordinatorAdapterTest, AddConnection_002, TestSize.Level0)
 {
     MockGuard guard;
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
     // A second connection on the same networkId must not re-run the first-connection path.
-    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID);
+    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::FOREGROUND);
     EXPECT_EQ(adapter_->activeConnections_.size(), 2);
     TaskRunnerManager::GetInstance().ExecuteAll();
 }
@@ -628,7 +630,7 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, RemoveConnection_001, TestSize.Level0)
 {
     MockGuard guard;
     auto adapter = std::make_shared<ResourceHookSpyAdapter>();
-    adapter->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
+    adapter->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::FOREGROUND);
     TaskRunnerManager::GetInstance().ExecuteAll();
 
     // An unregistered connectionName drops nothing, and the device is still held by the
@@ -643,9 +645,9 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, RemoveConnection_001, TestSize.Level0)
 HWTEST_F(SoftBusCoordinatorAdapterTest, RemoveConnection_002, TestSize.Level0)
 {
     MockGuard guard;
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
-    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID);
-    adapter_->AddConnection(TEST_THIRD_CONNECTION_NAME, TEST_OTHER_NETWORK_ID);
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
+    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::FOREGROUND);
+    adapter_->AddConnection(TEST_THIRD_CONNECTION_NAME, TEST_OTHER_NETWORK_ID, ConnectionMode::BACKGROUND);
 
     // networkId still holds TEST_OTHER_CONNECTION_NAME, so no last-connection removal runs.
     adapter_->RemoveConnection(TEST_CONNECTION_NAME);
@@ -673,27 +675,40 @@ HWTEST_F(SoftBusCoordinatorAdapterTest, RemoveConnection_003, TestSize.Level0)
     EXPECT_TRUE(adapter->released.empty());
 }
 
-HWTEST_F(SoftBusCoordinatorAdapterTest, GetActiveConnectionNetworkIds_001, TestSize.Level0)
+HWTEST_F(SoftBusCoordinatorAdapterTest, OnFirstConnectionAdded_001, TestSize.Level0)
 {
     MockGuard guard;
-    EXPECT_TRUE(adapter_->GetActiveConnectionNetworkIds().empty());
+    auto adapter = std::make_shared<ResourceHookSpyAdapter>();
 
-    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID);
-    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID);
-    adapter_->AddConnection(TEST_THIRD_CONNECTION_NAME, TEST_OTHER_NETWORK_ID);
-    TaskRunnerManager::GetInstance().ExecuteAll();
+    adapter->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::FOREGROUND);
+    // A second connection on the same network joins silently: the hook carries the first mode.
+    adapter->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
+    EXPECT_EQ(adapter->acquired, std::vector<std::string> { TEST_NETWORK_ID });
+    EXPECT_EQ(adapter->acquiredModes, std::vector<ConnectionMode> { ConnectionMode::FOREGROUND });
+}
 
-    // networkIds are deduplicated per device, in insertion order.
-    auto networkIds = adapter_->GetActiveConnectionNetworkIds();
-    ASSERT_EQ(networkIds.size(), 2);
-    EXPECT_EQ(networkIds.at(0), TEST_NETWORK_ID);
-    EXPECT_EQ(networkIds.at(1), TEST_OTHER_NETWORK_ID);
+HWTEST_F(SoftBusCoordinatorAdapterTest, GetActiveConnections_001, TestSize.Level0)
+{
+    MockGuard guard;
+    EXPECT_TRUE(adapter_->GetActiveConnections().empty());
+
+    adapter_->AddConnection(TEST_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::BACKGROUND);
+    adapter_->AddConnection(TEST_OTHER_CONNECTION_NAME, TEST_NETWORK_ID, ConnectionMode::FOREGROUND);
+    adapter_->AddConnection(TEST_THIRD_CONNECTION_NAME, TEST_OTHER_NETWORK_ID, ConnectionMode::BACKGROUND);
+
+    // One entry per network, in first-added order, carrying the first connection's mode.
+    auto connections = adapter_->GetActiveConnections();
+    ASSERT_EQ(connections.size(), 2);
+    EXPECT_EQ(connections.at(0).connectionName, TEST_CONNECTION_NAME);
+    EXPECT_EQ(connections.at(0).networkId, TEST_NETWORK_ID);
+    EXPECT_EQ(connections.at(0).connectionMode, ConnectionMode::BACKGROUND);
+    EXPECT_EQ(connections.at(1).networkId, TEST_OTHER_NETWORK_ID);
+    EXPECT_EQ(connections.at(1).connectionMode, ConnectionMode::BACKGROUND);
 
     adapter_->RemoveConnection(TEST_THIRD_CONNECTION_NAME);
-    TaskRunnerManager::GetInstance().ExecuteAll();
-    networkIds = adapter_->GetActiveConnectionNetworkIds();
-    ASSERT_EQ(networkIds.size(), 1);
-    EXPECT_EQ(networkIds.front(), TEST_NETWORK_ID);
+    connections = adapter_->GetActiveConnections();
+    ASSERT_EQ(connections.size(), 1);
+    EXPECT_EQ(connections.front().networkId, TEST_NETWORK_ID);
 }
 
 HWTEST_F(SoftBusCoordinatorAdapterTest, HandleDisconnectRequested_001, TestSize.Level0)

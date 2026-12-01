@@ -287,7 +287,8 @@ void SoftBusCoordinatorAdapterImpl::UnregisterDisconnectRequestedCallback(const 
     IAM_LOGD("disconnect requested subscription removed: 0x%{public}016" PRIX64 "", subscribeId);
 }
 
-void SoftBusCoordinatorAdapterImpl::AddConnection(const std::string &connectionName, const std::string &networkId)
+void SoftBusCoordinatorAdapterImpl::AddConnection(const std::string &connectionName, const std::string &networkId,
+    ConnectionMode connectionMode)
 {
     auto it = std::find_if(activeConnections_.begin(), activeConnections_.end(),
         [&connectionName](const ConnectionEntry &entry) { return entry.connectionName == connectionName; });
@@ -298,9 +299,10 @@ void SoftBusCoordinatorAdapterImpl::AddConnection(const std::string &connectionN
     }
 
     bool isFirstConnection = !HasActiveConnection(networkId);
-    activeConnections_.push_back({ connectionName, networkId });
+    ConnectionEntry entry { connectionName, networkId, connectionMode };
+    activeConnections_.push_back(entry);
     if (isFirstConnection) {
-        OnFirstConnectionAdded(networkId);
+        OnFirstConnectionAdded(entry);
     }
 }
 
@@ -348,15 +350,18 @@ void SoftBusCoordinatorAdapterImpl::ReleaseResource(const std::string &connectio
     IAM_LOGI("connection holds no resource, ignore release: %{public}s", connectionName.c_str());
 }
 
-std::vector<std::string> SoftBusCoordinatorAdapterImpl::GetActiveConnectionNetworkIds() const
+std::vector<SoftBusCoordinatorAdapterImpl::ConnectionEntry> SoftBusCoordinatorAdapterImpl::GetActiveConnections() const
 {
-    std::vector<std::string> networkIds;
+    std::vector<ConnectionEntry> connections;
     for (const auto &entry : activeConnections_) {
-        if (std::find(networkIds.begin(), networkIds.end(), entry.networkId) == networkIds.end()) {
-            networkIds.push_back(entry.networkId);
+        // clang-format off
+        if (std::none_of(connections.begin(), connections.end(),
+            [&entry](const ConnectionEntry &active) { return active.networkId == entry.networkId; })) {
+            connections.push_back(entry);
         }
+        // clang-format on
     }
-    return networkIds;
+    return connections;
 }
 
 void SoftBusCoordinatorAdapterImpl::HandleDisconnectRequested(const std::string &networkId)
@@ -397,9 +402,10 @@ void SoftBusCoordinatorAdapterImpl::HandleServiceUnavailable()
     });
 }
 
-void SoftBusCoordinatorAdapterImpl::OnFirstConnectionAdded(const std::string &networkId)
+void SoftBusCoordinatorAdapterImpl::OnFirstConnectionAdded(const ConnectionEntry &entry)
 {
-    IAM_LOGI("first connection added, networkId=%{public}s", GET_MASKED_STR_CSTR(networkId));
+    IAM_LOGI("first connection added, networkId=%{public}s, connectionMode=%{public}d",
+        GET_MASKED_STR_CSTR(entry.networkId), static_cast<int32_t>(entry.connectionMode));
 }
 
 void SoftBusCoordinatorAdapterImpl::OnLastConnectionRemoved(const std::string &networkId)
