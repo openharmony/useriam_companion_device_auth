@@ -145,9 +145,9 @@ static void FuzzOp9(std::shared_ptr<ISystemParamManager> &mgr, FuzzedDataProvide
     (void)subscription;
 }
 
-static const SystemParamManagerImplFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5,
+static const SystemParamManagerImplFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5,
     FuzzOp6, FuzzOp7, FuzzOp8, FuzzOp9 };
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SystemParamManagerImplFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(SystemParamManagerImplFuzzFunction);
 
 void FuzzSystemParamManagerImpl(FuzzedDataProvider &fuzzData)
 {
@@ -162,7 +162,7 @@ void FuzzSystemParamManagerImpl(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](iMgr, fuzzData);
+        FUZZ_FUNCS[i](iMgr, fuzzData);
 
         EnsureAllTaskExecuted();
     }
@@ -174,7 +174,7 @@ void FuzzSystemParamManagerImpl(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](iMgr, fuzzData);
+        FUZZ_FUNCS[operation](iMgr, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

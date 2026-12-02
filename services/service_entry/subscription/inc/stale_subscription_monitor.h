@@ -24,7 +24,7 @@
 
 #include "nocopyable.h"
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 #include "service_common.h"
 
 namespace OHOS {

@@ -33,7 +33,7 @@
 #include "iam_logger.h"
 #include "iam_para2str.h"
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 #include "adapter_manager.h"
 #include "base_service_core.h"
 #include "base_service_initializer.h"

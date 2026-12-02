@@ -27,7 +27,7 @@
 #include "iremote_object.h"
 #include "nocopyable.h"
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 #include "app_foreground_state_adapter.h"
 #include "available_device_subscription.h"
 #include "companion_device_auth_types.h"

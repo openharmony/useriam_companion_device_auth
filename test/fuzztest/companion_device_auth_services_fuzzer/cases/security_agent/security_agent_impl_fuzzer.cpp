@@ -527,7 +527,7 @@ static void FuzzCompanionPurgeBindingSignatureChallenge(std::shared_ptr<ISecurit
     agent->CompanionPurgeBindingSignatureChallenge(challengeBytes);
 }
 
-static const SecurityAgentFuzzFunction g_fuzzFuncs[] = {
+static const SecurityAgentFuzzFunction FUZZ_FUNCS[] = {
     FuzzSetActiveUser,
     FuzzHostGetExecutorInfo,
     FuzzHostOnRegisterFinish,
@@ -578,7 +578,7 @@ static const SecurityAgentFuzzFunction g_fuzzFuncs[] = {
     FuzzCompanionPurgeBindingSignatureChallenge,
 };
 
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(FuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(FuzzFunction);
 
 void FuzzSecurityAgentImpl(FuzzedDataProvider &fuzzData)
 {
@@ -591,7 +591,7 @@ void FuzzSecurityAgentImpl(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](securityAgent, fuzzData);
+        FUZZ_FUNCS[i](securityAgent, fuzzData);
 
         EnsureAllTaskExecuted();
     }
@@ -603,7 +603,7 @@ void FuzzSecurityAgentImpl(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](securityAgent, fuzzData);
+        FUZZ_FUNCS[operation](securityAgent, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

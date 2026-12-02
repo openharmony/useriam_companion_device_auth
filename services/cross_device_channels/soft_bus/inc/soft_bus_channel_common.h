@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef SOFTBUS_CHANNEL_COMMON_H
-#define SOFTBUS_CHANNEL_COMMON_H
+#ifndef SOFT_BUS_CHANNEL_COMMON_H
+#define SOFT_BUS_CHANNEL_COMMON_H
 
 #include <cstdint>
 
@@ -25,4 +25,4 @@ constexpr Atl SOFT_BUS_CHANNEL_DEFAULT_AUTH_TRUST_LEVEL = ATL4;
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFTBUS_CHANNEL_COMMON_H
+#endif // SOFT_BUS_CHANNEL_COMMON_H

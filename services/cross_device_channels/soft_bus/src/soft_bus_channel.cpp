@@ -54,11 +54,11 @@ bool SoftBusChannel::Initialize()
 {
     auto deviceManagerAdapter = DeviceManagerAdapterImpl::Create();
     ENSURE_OR_RETURN_VAL(deviceManagerAdapter != nullptr, false);
-    SoftBusChannelAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceManagerAdapter);
+    SoftBusAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceManagerAdapter);
 
     auto softBusAdapter = SoftBusAdapterImpl::Create();
     ENSURE_OR_RETURN_VAL(softBusAdapter != nullptr, false);
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     if (!InitializeSoftbusCoordinatorAdapter()) {
         IAM_LOGE("Failed to initialize SoftBus coordinator adapter");
@@ -82,7 +82,7 @@ bool SoftBusChannel::InitializeSoftbusCoordinatorAdapter()
 {
     auto softBusCoordinatorAdapter = SoftBusCoordinatorAdapterImpl::Create();
     ENSURE_OR_RETURN_VAL(softBusCoordinatorAdapter != nullptr, false);
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
     return true;
 }
 

@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef CDA_TEST_NAMESPACE_H
-#define CDA_TEST_NAMESPACE_H
+#ifndef CDA_UNITTEST_NAMESPACE_H
+#define CDA_UNITTEST_NAMESPACE_H
 
 // Test-only namespace shortcuts
 // Use these for cleaner test code
@@ -91,4 +91,4 @@ using SystemTimeMs = CompanionDeviceAuth::SystemTimeMs;
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // CDA_TEST_NAMESPACE_H
+#endif // CDA_UNITTEST_NAMESPACE_H

@@ -28,9 +28,9 @@
 
 #include "adapter_manager.h"
 #include "binding_signature_message.h"
+#include "enum_converter.h"
 #include "host_sync_device_status_request.h"
 #include "relative_timer.h"
-#include "service_converter.h"
 #include "singleton_manager.h"
 #include "task_runner_manager.h"
 

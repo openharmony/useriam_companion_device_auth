@@ -20,8 +20,8 @@
 #include <vector>
 
 #include "cda_attributes.h"
+#include "enum_converter.h"
 #include "service_common.h"
-#include "service_converter.h"
 
 namespace OHOS {
 namespace UserIam {

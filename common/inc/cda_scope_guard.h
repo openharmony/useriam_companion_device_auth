@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_SCOPE_GUARD_H
-#define COMPANION_DEVICE_AUTH_SCOPE_GUARD_H
+#ifndef COMPANION_DEVICE_AUTH_CDA_SCOPE_GUARD_H
+#define COMPANION_DEVICE_AUTH_CDA_SCOPE_GUARD_H
 
 #include <functional>
 
@@ -52,4 +52,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_AUTH_SCOPE_GUARD_H
+#endif // COMPANION_DEVICE_AUTH_CDA_SCOPE_GUARD_H

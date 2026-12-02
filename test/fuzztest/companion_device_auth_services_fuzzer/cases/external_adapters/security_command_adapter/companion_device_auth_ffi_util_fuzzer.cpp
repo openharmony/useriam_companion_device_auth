@@ -540,7 +540,49 @@ static void FuzzEncodeHostRefreshTokenInput(FuzzedDataProvider &fuzzData)
     (void)EncodeHostRefreshTokenInput(input, ffi);
 }
 
-static const CompanionDeviceAuthFfiUtilFuzzFunction g_fuzzFuncs[] = {
+static void FuzzDecodeEvent(FuzzedDataProvider &fuzzData)
+{
+    EventFfi ffi;
+    ffi.time = fuzzData.ConsumeIntegral<uint64_t>();
+    ffi.fileName.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL64);
+    for (uint32_t i = 0; i < ffi.fileName.len && i < TEST_VAL64; ++i) {
+        ffi.fileName.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    }
+    ffi.lineNumber = fuzzData.ConsumeIntegral<uint32_t>();
+    ffi.eventType = fuzzData.ConsumeIntegral<int32_t>();
+    ffi.eventInfo.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL256);
+    for (uint32_t i = 0; i < ffi.eventInfo.len && i < TEST_VAL256; ++i) {
+        ffi.eventInfo.data[i] = fuzzData.ConsumeIntegral<uint8_t>();
+    }
+
+    Event event;
+    (void)DecodeEvent(ffi, event);
+}
+
+static void FuzzDecodeCommonOutput(FuzzedDataProvider &fuzzData)
+{
+    constexpr int32_t INT32_10 = 10;
+    CommonOutputFfi ffi;
+    ffi.result = fuzzData.ConsumeIntegral<int32_t>();
+    ffi.hasFatalError = fuzzData.ConsumeBool();
+    uint32_t leftRange = 0;
+    uint32_t rightRange = INT32_10;
+    ffi.events.len = fuzzData.ConsumeIntegralInRange<uint32_t>(leftRange, rightRange);
+
+    for (uint32_t i = 0; i < ffi.events.len; ++i) {
+        ffi.events.data[i].fileName.len = fuzzData.ConsumeIntegralInRange<uint32_t>(0, TEST_VAL64);
+        for (uint32_t j = 0; j < ffi.events.data[i].fileName.len && j < TEST_VAL64; ++j) {
+            ffi.events.data[i].fileName.data[j] = fuzzData.ConsumeIntegral<uint8_t>();
+        }
+        ffi.events.data[i].lineNumber = fuzzData.ConsumeIntegral<uint32_t>();
+        ffi.events.data[i].eventType = fuzzData.ConsumeIntegral<int32_t>();
+    }
+
+    CommonOutput output;
+    (void)DecodeCommonOutput(ffi, output);
+}
+
+static const CompanionDeviceAuthFfiUtilFuzzFunction FUZZ_FUNCS[] = {
     FuzzDecodeDeviceKey,
     FuzzEncodeDeviceKey,
     FuzzDecodePersistedCompanionStatus,
@@ -548,6 +590,8 @@ static const CompanionDeviceAuthFfiUtilFuzzFunction g_fuzzFuncs[] = {
     FuzzDecodePersistedCompanionStatusList,
     FuzzDecodeExecutorInfo,
     FuzzDecodeEventArray,
+    FuzzDecodeEvent,
+    FuzzDecodeCommonOutput,
     FuzzDecodeCompanionBeginAddHostBindingOutput,
     FuzzDecodeCompanionEndAddHostBindingOutput,
     FuzzDecodeCompanionInitKeyNegotiationOutput,
@@ -579,7 +623,7 @@ static const CompanionDeviceAuthFfiUtilFuzzFunction g_fuzzFuncs[] = {
     FuzzEncodeHostRefreshTokenInput,
 };
 
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(CompanionDeviceAuthFfiUtilFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(CompanionDeviceAuthFfiUtilFuzzFunction);
 
 void FuzzCompanionDeviceAuthFFIUtil(FuzzedDataProvider &fuzzData)
 {
@@ -587,7 +631,7 @@ void FuzzCompanionDeviceAuthFFIUtil(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](fuzzData);
+        FUZZ_FUNCS[i](fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -598,7 +642,7 @@ void FuzzCompanionDeviceAuthFFIUtil(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](fuzzData);
+        FUZZ_FUNCS[operation](fuzzData);
         EnsureAllTaskExecuted();
     }
 }
