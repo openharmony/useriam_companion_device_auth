@@ -570,6 +570,23 @@ HWTEST_F(InteractionEventCollectorTest, SetConnectionMode_GetterRoundTrips, Test
     EXPECT_EQ(ConnectionMode::BACKGROUND, *mode);
 }
 
+HWTEST_F(InteractionEventCollectorTest, SetIsDeviceSelected_TrueAndFalse, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    collector.SetIsDeviceSelected(true);
+    EXPECT_NE(collector.GetExtraInfo().find("isDeviceSelected:1"), std::string::npos);
+
+    InteractionEventCollector collector2("test");
+    collector2.SetIsDeviceSelected(false);
+    EXPECT_NE(collector2.GetExtraInfo().find("isDeviceSelected:0"), std::string::npos);
+}
+
+HWTEST_F(InteractionEventCollectorTest, SetIsDeviceSelected_NotInExtraInfoWhenUnset, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    EXPECT_EQ(collector.GetExtraInfo().find("isDeviceSelected:"), std::string::npos);
+}
+
 } // namespace
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

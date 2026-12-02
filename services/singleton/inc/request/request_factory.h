@@ -53,6 +53,7 @@ struct AuthRequestParams {
     UserAuth::AuthScene authScene;
     std::optional<std::vector<uint8_t>> selectContext;
     WidgetAuthParam widgetAuthParam;
+    bool isDeviceSelected = false;
 };
 
 struct HostMixAuthParams {

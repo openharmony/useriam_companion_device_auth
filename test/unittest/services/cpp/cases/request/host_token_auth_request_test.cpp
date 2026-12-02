@@ -401,6 +401,54 @@ HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_002, TestSize.Level0)
     EXPECT_EQ(*callbackResult, ResultCode::COMMUNICATION_ERROR);
 }
 
+HWTEST_F(HostTokenAuthRequestTest, HostBeginTokenAuth_DeviceSelectedPropagated, TestSize.Level0)
+{
+    MockGuard guard;
+
+    AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
+        AUTH_INTENTION };
+    params.isDeviceSelected = true;
+    auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
+    auto request = std::make_shared<HostTokenAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
+
+    CompanionStatus companionStatus;
+    companionStatus.companionDeviceStatus.deviceKey = COMPANION_DEVICE_KEY;
+    companionStatus.tokenAuthAtl = 20000;
+    ON_CALL(guard.GetCompanionManager(), GetCompanionStatus(_))
+        .WillByDefault(Return(std::make_optional(companionStatus)));
+    ON_CALL(guard.GetCompanionManager(), IsCapabilitySupported(_, Capability::TOKEN_AUTH)).WillByDefault(Return(true));
+    ON_CALL(guard.GetCrossDeviceCommManager(), HostGetSecureProtocolId(_))
+        .WillByDefault(Return(SecureProtocolId::DEFAULT));
+    ON_CALL(guard.GetCrossDeviceCommManager(), GetDeviceStatus(_))
+        .WillByDefault(Return(std::make_optional(DEVICE_STATUS)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeDeviceStatus(_, _, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeConnectionStatus(_, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SubscribeMessage(_, _, _))
+        .Times(AtMost(1))
+        .WillOnce(Return(ByMove(MakeSubscription())));
+    ON_CALL(guard.GetCrossDeviceCommManager(), OpenConnection(_, _, _)).WillByDefault(Return(true));
+
+    ErrorGuard errorGuard([](ResultCode) {});
+    EXPECT_TRUE(request->OnStart(errorGuard));
+
+    HostBeginTokenAuthInput capturedInput = {};
+    EXPECT_CALL(guard.GetSecurityAgent(), HostBeginTokenAuth(_, _))
+        .WillOnce(DoAll(SaveArg<0>(&capturedInput), Return(ResultCode::SUCCESS)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), GetLocalDeviceKeyByConnectionName(_))
+        .WillOnce(Return(std::make_optional(HOST_DEVICE_KEY)));
+    EXPECT_CALL(guard.GetCrossDeviceCommManager(), SendMessage(_, _, _, _)).WillOnce(Return(true));
+
+    request->HostBeginTokenAuth();
+
+    TaskRunnerManager::GetInstance().ExecuteAll();
+
+    EXPECT_TRUE(capturedInput.isDeviceSelected);
+}
+
 HWTEST_F(HostTokenAuthRequestTest, HandleTokenAuthReply_001, TestSize.Level0)
 {
     MockGuard guard;

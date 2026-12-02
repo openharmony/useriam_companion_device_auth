@@ -665,6 +665,7 @@ pub struct HostBeginTokenAuthInputFfi {
     pub template_id: u64,
     pub secure_protocol_id: u16,
     pub fwk_message: DataArray1024Ffi,
+    pub is_device_selected: bool,
 }
 assert_max_size!(HostBeginTokenAuthInputFfi);
 

@@ -44,6 +44,7 @@ HostTokenAuthRequest::HostTokenAuthRequest(const AuthRequestParams &params, cons
       requestCallback_(std::move(requestCallback))
 {
     templateId_ = params.templateId;
+    isDeviceSelected_ = params.isDeviceSelected;
     SetPeerDeviceKey(companionDeviceKey);
     desc_.SetTemplateId(params.templateId);
     desc_.SetDeviceId(companionDeviceKey);
@@ -52,6 +53,7 @@ HostTokenAuthRequest::HostTokenAuthRequest(const AuthRequestParams &params, cons
     eventCollector_.SetScheduleId(params.scheduleId);
     eventCollector_.SetTriggerReason("authIntent " + std::to_string(params.authIntent));
     eventCollector_.SetTemplateIdList({ params.templateId });
+    eventCollector_.SetIsDeviceSelected(params.isDeviceSelected);
 }
 
 HostTokenAuthRequest::~HostTokenAuthRequest()
@@ -130,6 +132,7 @@ void HostTokenAuthRequest::HostBeginTokenAuth()
     input.templateId = *templateId_;
     input.secureProtocolId = secureProtocolId_;
     input.fwkMsg = fwkMsg_;
+    input.isDeviceSelected = isDeviceSelected_;
     HostBeginTokenAuthOutput output = {};
     ResultCode ret = GetSecurityAgent().HostBeginTokenAuth(input, output);
     if (ret != ResultCode::SUCCESS) {

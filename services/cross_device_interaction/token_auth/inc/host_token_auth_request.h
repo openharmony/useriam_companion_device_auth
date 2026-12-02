@@ -60,6 +60,7 @@ private:
     FwkResultCallback requestCallback_;
     SecureProtocolId secureProtocolId_ = SecureProtocolId::DEFAULT;
     bool needEndTokenAuth_ = false;
+    bool isDeviceSelected_ = false;
     std::unique_ptr<Subscription> deviceStatusSubscription_;
 
     void InvokeCallback(ResultCode result, const std::vector<uint8_t> &extraInfo);

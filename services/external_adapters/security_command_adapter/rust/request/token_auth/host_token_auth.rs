@@ -48,6 +48,7 @@ pub struct HostTokenAuthRequest {
     pub mac_algorithm: u16,
     pub salt: [u8; HKDF_SALT_SIZE],
     pub processor_type: ProcessorType,
+    pub is_device_selected: bool,
 }
 
 impl HostTokenAuthRequest {
@@ -79,6 +80,7 @@ impl HostTokenAuthRequest {
             mac_algorithm: 0,
             salt,
             processor_type: ProcessorType::default(),
+            is_device_selected: input.is_device_selected,
         })
     }
 
@@ -204,7 +206,7 @@ impl Request for HostTokenAuthRequest {
     }
 
     fn begin(&mut self, param: RequestParam) -> Result<(), ErrorCode> {
-        log_i!("HostTokenAuthRequest begin start");
+        log_i!("HostTokenAuthRequest begin, is_device_selected:{}", self.is_device_selected);
         let RequestParam::HostTokenAuthBegin(ffi_input, ffi_output) = param else {
             log_e!("param type is error");
             return Err(ErrorCode::BadParam);
@@ -221,7 +223,7 @@ impl Request for HostTokenAuthRequest {
     }
 
     fn end(&mut self, param: RequestParam) -> Result<(), ErrorCode> {
-        log_i!("HostTokenAuthRequest end start");
+        log_i!("HostTokenAuthRequest end");
         let RequestParam::HostTokenAuthEnd(ffi_input, ffi_output) = param else {
             log_e!("param type is error");
             return Err(ErrorCode::BadParam);

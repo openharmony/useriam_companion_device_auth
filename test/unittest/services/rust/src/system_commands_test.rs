@@ -1466,6 +1466,7 @@ fn host_begin_token_auth_test_success() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
+        is_device_selected: false,
     };
     let mut output = HostBeginTokenAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_begin_token_auth(&input, &mut output);
@@ -1487,6 +1488,7 @@ fn host_begin_token_auth_test_request_new_fail() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
     let mut output = HostBeginTokenAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_begin_token_auth(&input, &mut output);
@@ -1517,6 +1519,7 @@ fn host_begin_token_auth_test_request_begin_fail() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
     let mut output = HostBeginTokenAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_begin_token_auth(&input, &mut output);
@@ -1583,6 +1586,7 @@ fn host_begin_token_auth_test_add_request_fail() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::try_from(&fwk_message).unwrap(),
+        is_device_selected: false,
     };
     let mut output = HostBeginTokenAuthOutputFfi { sec_message: DataArray1024Ffi::default() };
     let result = host_begin_token_auth(&input, &mut output);
@@ -1606,6 +1610,7 @@ fn host_end_token_auth_test_success() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
     let mut token_auth_request = HostTokenAuthRequest::new(&begin_input).unwrap();
     token_auth_request.mac_algorithm = 1;
@@ -1674,6 +1679,7 @@ fn host_end_token_auth_test_request_end_fail() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
     let token_auth_request = HostTokenAuthRequest::new(&begin_input).unwrap();
 

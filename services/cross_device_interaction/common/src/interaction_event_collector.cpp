@@ -56,6 +56,11 @@ void InteractionEventCollector::SetConnectionMode(ConnectionMode connectionMode)
     connectionMode_ = connectionMode;
 }
 
+void InteractionEventCollector::SetIsDeviceSelected(bool isDeviceSelected)
+{
+    isDeviceSelected_ = isDeviceSelected;
+}
+
 void InteractionEventCollector::SetDisconnectReason(const std::string &reason)
 {
     disconnectReason_ = reason;
@@ -85,6 +90,7 @@ namespace {
 constexpr const char *KEY_CALLER_USER_ID = "callerUserId";
 constexpr const char *KEY_CALLER_USER_TYPE = "callerUserType";
 constexpr const char *KEY_CONNECTION_MODE = "connectionMode";
+constexpr const char *KEY_IS_DEVICE_SELECTED = "isDeviceSelected";
 constexpr const char *KEY_ATL = "ATL";
 constexpr const char *KEY_BINDING_ID = "bindingId";
 constexpr const char *KEY_CONTEXT_ID = "contextId";
@@ -233,6 +239,9 @@ void InteractionEventCollector::BuildExtraInfoStep1(std::ostringstream &oss) con
     }
     if (connectionMode_.has_value()) {
         oss << ";" << KEY_CONNECTION_MODE << ":" << static_cast<int32_t>(*connectionMode_);
+    }
+    if (isDeviceSelected_.has_value()) {
+        oss << ";" << KEY_IS_DEVICE_SELECTED << ":" << (*isDeviceSelected_ ? 1 : 0);
     }
 }
 
