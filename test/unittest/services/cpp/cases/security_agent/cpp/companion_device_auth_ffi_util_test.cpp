@@ -1008,6 +1008,7 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginTokenAuthInput_001, TestSize.Level0)
     input.templateId = INT32_4444;
     input.secureProtocolId = SecureProtocolId::DEFAULT;
     input.fwkMsg = { UINT8_0X56, UINT8_0X78 };
+    input.isDeviceSelected = true;
 
     HostBeginTokenAuthInputFfi ffi = {};
     EncodeHostBeginTokenAuthInput(input, ffi);
@@ -1015,6 +1016,7 @@ HWTEST_F(FfiUtilTest, EncodeHostBeginTokenAuthInput_001, TestSize.Level0)
     EXPECT_EQ(ffi.scheduleId, 3333U);
     EXPECT_EQ(ffi.templateId, 4444U);
     EXPECT_EQ(ffi.secureProtocolId, static_cast<uint16_t>(SecureProtocolId::DEFAULT));
+    EXPECT_TRUE(ffi.isDeviceSelected);
 }
 
 HWTEST_F(FfiUtilTest, DecodeHostBeginTokenAuthOutput_001, TestSize.Level0)

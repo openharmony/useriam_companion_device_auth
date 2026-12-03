@@ -375,6 +375,7 @@ bool EncodeHostBeginTokenAuthInput(const HostBeginTokenAuthInput &input, HostBeg
     ffi.scheduleId = input.scheduleId;
     ffi.templateId = input.templateId;
     ffi.secureProtocolId = static_cast<uint16_t>(input.secureProtocolId);
+    ffi.isDeviceSelected = input.isDeviceSelected;
 
     return EncodeMessageArray(input.fwkMsg, ffi.fwkMessage);
 }

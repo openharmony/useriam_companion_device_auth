@@ -45,7 +45,8 @@ HostSingleMixAuthRequest::HostSingleMixAuthRequest(const AuthRequestParams &para
       requestCallback_(std::move(requestCallback)),
       peerDeviceKey_(companionDeviceKey),
       selectContext_(params.selectContext),
-      widgetAuthParam_(params.widgetAuthParam)
+      widgetAuthParam_(params.widgetAuthParam),
+      isDeviceSelected_(params.isDeviceSelected)
 {
     templateId_ = params.templateId;
     desc_.SetTemplateId(params.templateId);
@@ -115,7 +116,8 @@ void HostSingleMixAuthRequest::StartTokenAuth()
         .hostUserKey = hostUserKey_,
         .templateId = *templateId_,
         .authIntent = authIntent_,
-        .authScene = authScene_ };
+        .authScene = authScene_,
+        .isDeviceSelected = isDeviceSelected_ };
     auto tokenAuthRequest = GetRequestFactory().CreateHostTokenAuthRequest(tokenAuthParams,
         [weakSelf = weak_from_this()](ResultCode result, const std::vector<uint8_t> &extraInfo) {
             auto self = weakSelf.lock();

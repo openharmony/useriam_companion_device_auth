@@ -63,6 +63,7 @@ private:
     std::vector<RequestId> subRequestIds_;
     std::optional<std::vector<uint8_t>> selectContext_;
     WidgetAuthParam widgetAuthParam_;
+    bool isDeviceSelected_ = false;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

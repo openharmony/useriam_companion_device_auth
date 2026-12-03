@@ -384,6 +384,7 @@ struct HostBeginTokenAuthInput {
     TemplateId templateId;
     SecureProtocolId secureProtocolId;
     std::vector<uint8_t> fwkMsg;
+    bool isDeviceSelected = false;
 };
 
 struct HostBeginTokenAuthOutput {

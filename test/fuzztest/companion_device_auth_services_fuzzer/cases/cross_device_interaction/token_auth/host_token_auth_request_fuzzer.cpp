@@ -157,7 +157,8 @@ void FuzzHostTokenAuthRequest(FuzzedDataProvider &fuzzData)
         .fwkMsg = fwkMsg,
         .hostUserKey = UserKey { hostUserId, INVALID_SUB_PROFILE_ID },
         .templateId = templateId,
-        .authIntent = authIntent };
+        .authIntent = authIntent,
+        .isDeviceSelected = fuzzData.ConsumeBool() };
     auto request = std::make_shared<HostTokenAuthRequest>(params, companionDeviceKey, std::move(callback));
     if (!request) {
         return;

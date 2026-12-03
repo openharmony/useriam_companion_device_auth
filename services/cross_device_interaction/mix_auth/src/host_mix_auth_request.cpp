@@ -100,6 +100,7 @@ void HostMixAuthRequest::HandleDeviceSelectResult(const std::vector<DeviceKey> &
     eventCollector_.SetTemplateIdList(filteredList);
     selectedDevices_ = selectedDevices;
     selectContext_ = selectContext;
+    isDeviceSelected_ = true;
     StartAuthWithTemplateList(filteredList);
 }
 
@@ -160,7 +161,8 @@ void HostMixAuthRequest::StartAuthWithTemplateList(const std::vector<TemplateId>
             .authIntent = authIntent_,
             .authScene = authScene_,
             .selectContext = selectContext_,
-            .widgetAuthParam = widgetAuthParam_ };
+            .widgetAuthParam = widgetAuthParam_,
+            .isDeviceSelected = isDeviceSelected_ };
         auto hostSingleMixAuthRequest =
             GetRequestFactory().CreateHostSingleMixAuthRequest(authParams, companionDeviceKey,
                 [weakSelf = weak_from_this(), templateId](ResultCode result, const std::vector<uint8_t> &extraInfo) {

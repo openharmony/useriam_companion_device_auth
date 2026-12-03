@@ -73,14 +73,17 @@ HWTEST_F(HostSingleMixAuthRequestTest, Start_001, TestSize.Level0)
 {
     AuthRequestParams params = { SCHEDULE_ID, FWK_MSG, { HOST_USER_ID, INVALID_SUB_PROFILE_ID }, TEMPLATE_ID,
         AUTH_INTENTION, AUTH_SCENE_DEFAULT };
+    params.isDeviceSelected = true;
     auto callback = [](ResultCode, const std::vector<uint8_t> &) {};
     auto request = std::make_shared<HostSingleMixAuthRequest>(params, COMPANION_DEVICE_KEY, std::move(callback));
 
     auto callbackCalled = std::make_shared<bool>(false);
     request->requestCallback_ = [callbackCalled](ResultCode, const std::vector<uint8_t> &) { *callbackCalled = true; };
 
+    AuthRequestParams capturedParams = {};
     EXPECT_CALL(guard_->GetRequestFactory(), CreateHostTokenAuthRequest(_, _))
-        .WillOnce(Return(std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST, 1, SCHEDULE_ID)));
+        .WillOnce(DoAll(SaveArg<0>(&capturedParams),
+            Return(std::make_shared<MockIRequest>(RequestType::HOST_TOKEN_AUTH_REQUEST, 1, SCHEDULE_ID))));
     // HostTokenAuthRequest Start will be called first
     // If it fails, HostDelegateAuthRequest Start may be called, so allow up to 2 Start calls
     EXPECT_CALL(guard_->GetRequestManager(), Start(_)).Times(AtMost(2)).WillRepeatedly(Return(true));
@@ -89,6 +92,7 @@ HWTEST_F(HostSingleMixAuthRequestTest, Start_001, TestSize.Level0)
 
     TaskRunnerManager::GetInstance().ExecuteAll();
     EXPECT_FALSE(*callbackCalled);
+    EXPECT_TRUE(capturedParams.isDeviceSelected);
 }
 
 HWTEST_F(HostSingleMixAuthRequestTest, Start_002, TestSize.Level0)

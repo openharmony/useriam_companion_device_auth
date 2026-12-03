@@ -194,6 +194,7 @@ typedef struct HostBeginTokenAuthInputFfi {
     uint64_t templateId;
     uint16_t secureProtocolId;
     struct DataArray1024Ffi fwkMessage;
+    bool isDeviceSelected;
 } HostBeginTokenAuthInputFfi;
 
 typedef struct HostBeginTokenAuthOutputFfi {

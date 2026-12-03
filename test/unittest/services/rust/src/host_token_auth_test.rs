@@ -125,6 +125,7 @@ fn host_token_auth_request_new_test_success() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: true,
     };
 
     let result = HostTokenAuthRequest::new(&input);
@@ -137,6 +138,7 @@ fn host_token_auth_request_new_test_success() {
     assert_eq!(request.atl, AuthTrustLevel::Atl0);
     assert_eq!(request.acl, AuthCapabilityLevel::Acl0);
     assert_eq!(request.processor_type, ProcessorType::Default);
+    assert!(request.is_device_selected);
 }
 
 #[test]
@@ -154,6 +156,7 @@ fn host_token_auth_request_new_test_secure_random_salt_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let result = HostTokenAuthRequest::new(&input);
@@ -175,6 +178,7 @@ fn host_token_auth_request_prepare_test_not_implemented() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -200,6 +204,7 @@ fn host_token_auth_request_begin_test_wrong_input_type() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -236,6 +241,7 @@ fn host_token_auth_request_begin_test_schedule_id_mismatch() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -265,6 +271,7 @@ fn host_token_auth_request_begin_test_template_id_not_found() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -294,6 +301,7 @@ fn host_token_auth_request_begin_test_atl_try_from_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -327,6 +335,7 @@ fn host_token_auth_request_begin_test_get_device_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -360,6 +369,7 @@ fn host_token_auth_request_begin_test_secure_protocol_id_not_support() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -394,6 +404,7 @@ fn host_token_auth_request_begin_test_get_token_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -432,6 +443,7 @@ fn host_token_auth_request_begin_test_get_rtc_time_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -467,6 +479,7 @@ fn host_token_auth_request_begin_test_token_expired() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -503,6 +516,7 @@ fn host_token_auth_request_begin_test_get_session_key_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -550,6 +564,7 @@ fn host_token_auth_request_begin_test_aes_gcm_encrypt_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::try_from(fwk_message).unwrap(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -575,6 +590,7 @@ fn host_token_auth_request_end_test_wrong_input_type() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -610,6 +626,7 @@ fn host_token_auth_request_end_test_get_token_fail() {
         template_id: 123,
         secure_protocol_id: 1,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -656,6 +673,7 @@ fn host_token_auth_request_end_test_hmac_sha256_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -702,6 +720,7 @@ fn host_token_auth_request_end_test_hmac_verification_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -745,6 +764,7 @@ fn host_token_auth_request_end_test_sign_with_local_pri_key_fail() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -795,6 +815,7 @@ fn host_token_auth_request_begin_test_uses_enrolled_secure_protocol_from_db() {
         template_id: 123,
         secure_protocol_id: SecureProtocolId::Default as u16,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let mut request = HostTokenAuthRequest::new(&input).unwrap();
@@ -821,6 +842,7 @@ fn host_token_auth_request_new_test_secure_protocol_id_not_support() {
         template_id: 123,
         secure_protocol_id: 0,
         fwk_message: DataArray1024Ffi::default(),
+        is_device_selected: false,
     };
 
     let result = HostTokenAuthRequest::new(&input);

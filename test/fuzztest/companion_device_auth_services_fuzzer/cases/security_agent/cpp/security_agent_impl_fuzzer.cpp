@@ -421,6 +421,7 @@ static void FuzzHostBeginTokenAuth(std::shared_ptr<ISecurityAgent> &agent, Fuzze
     input.scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     input.templateId = fuzzData.ConsumeIntegral<uint64_t>();
     input.fwkMsg = fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, SIZE_T_1024));
+    input.isDeviceSelected = fuzzData.ConsumeBool();
     HostBeginTokenAuthOutput output;
     agent->HostBeginTokenAuth(input, output);
 }
