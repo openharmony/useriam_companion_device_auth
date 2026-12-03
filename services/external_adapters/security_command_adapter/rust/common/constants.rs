@@ -212,6 +212,10 @@ pub fn get_atl(acl: AuthCapabilityLevel, esl: ExecutorSecurityLevel) -> AuthTrus
     AuthTrustLevel::Atl0
 }
 
+pub fn max_atl_from_esl(esl_list: impl IntoIterator<Item = ExecutorSecurityLevel>) -> AuthTrustLevel {
+    esl_list.into_iter().map(|esl| get_atl(acl_from_esl(esl), esl)).max().unwrap_or(AuthTrustLevel::Atl0)
+}
+
 pub const DEVICE_ID_TYPE_UNIFIED_DEVICE_ID: i32 = 1;
 pub const DEVICE_ID_TYPE_VENDOR_BEGIN: i32 = 10000;
 

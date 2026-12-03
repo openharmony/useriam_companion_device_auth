@@ -18,7 +18,7 @@ extern crate alloc;
 use crate::commands::common_command::{companion_status_vec_to_ffi, host_binding_status_vec_to_ffi};
 use crate::common::constants::{
     AuthTrustLevel, Capability, ErrorCode, ExecutorSecurityLevel, LOCAL_EXECUTOR_MAX_ACL, TOKEN_REFRESH_THRESHOLD,
-    TOKEN_VALID_PERIOD,
+    TOKEN_VALID_PERIOD, max_atl_from_esl,
 };
 use crate::entry::companion_device_auth_ffi::{
     BindingSignatureProofFfi, CompanionBeginAddHostBindingInputFfi, CompanionBeginAddHostBindingOutputFfi,
@@ -155,6 +155,10 @@ pub fn host_get_persisted_status(
             for device_info in device_list {
                 let device_profile =
                     CompanionDeviceDbManagerRegistry::get_mut().read_device_profile(device_info.template_id)?;
+                let capability_infos = CompanionDeviceDbManagerRegistry::get_mut()
+                    .read_device_capability_info(device_info.template_id)?;
+                let max_auth_trust_level =
+                    max_atl_from_esl(capability_infos.iter().map(|capability| capability.esl));
 
                 let companion_status = PersistedCompanionStatusFfi {
                     template_id: device_info.template_id,
@@ -175,7 +179,7 @@ pub fn host_get_persisted_status(
                     icon_file_name: DataArray128Ffi::try_from(device_profile.icon_file_name)?,
                     enrolled_protocol_id: device_info.enrolled_protocol_id,
                     enrolled_capability_list: Uint16Array64Ffi::try_from(device_info.enrolled_capability_list)?,
-                    max_auth_trust_level: device_info.max_auth_trust_level as i32,
+                    max_auth_trust_level: max_auth_trust_level as i32,
                 };
 
                 companion_status_list.push(companion_status);

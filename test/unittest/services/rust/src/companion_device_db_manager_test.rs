@@ -36,7 +36,6 @@ fn create_mock_companion_device() -> CompanionDevice {
         enrolled_capability_list: Vec::new(),
         enrolled_protocol_id: 1,
         secure_protocol_id: 0,
-        max_auth_trust_level: AuthTrustLevel::Atl0,
     }
 }
 

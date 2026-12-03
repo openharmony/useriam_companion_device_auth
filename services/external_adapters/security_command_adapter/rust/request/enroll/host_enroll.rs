@@ -21,7 +21,7 @@ use crate::common::constants::{
     AuthCapabilityLevel, AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, SecureProtocolId,
     TrackAbilityLevel, CHALLENGE_LEN, HKDF_SALT_SIZE,
     PROTOCOL_VERSION_2, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS, TOKEN_VALID_PERIOD,
-    acl_from_esl, get_atl, intersect_lists_in_reference_order, same_elements, validate_capability_list,
+    acl_from_esl, intersect_lists_in_reference_order, max_atl_from_esl, same_elements, validate_capability_list,
     validate_protocol_list, validate_protocol_id,
 };
 use crate::common::secret::SecretBox32;
@@ -129,11 +129,7 @@ pub struct HostDeviceEnrollRequest {
 }
 
 pub fn max_atl(device_capabilities: &[DeviceCapability]) -> AuthTrustLevel {
-    device_capabilities
-        .iter()
-        .map(|capability| get_atl(acl_from_esl(capability.esl), capability.esl))
-        .max()
-        .unwrap_or(AuthTrustLevel::Atl0)
+    max_atl_from_esl(device_capabilities.iter().map(|capability| capability.esl))
 }
 
 impl HostDeviceEnrollRequest {
@@ -640,7 +636,6 @@ impl HostDeviceEnrollRequest {
             enrolled_capability_list: self.negotiated_capability_list.clone().unwrap_or_default(),
             enrolled_protocol_id: self.selected_protocol_id,
             secure_protocol_id: self.secure_protocol_id,
-            max_auth_trust_level: max_atl(&self.device_capability),
         });
 
         let base_info = Box::new(CompanionDeviceProfile {

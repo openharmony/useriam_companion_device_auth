@@ -49,7 +49,6 @@ fn create_test_companion_device(template_id: u64, device_id: &str, user_id: i32)
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
         secure_protocol_id: 0,
-        max_auth_trust_level: AuthTrustLevel::Atl3,
     }
 }
 
@@ -240,7 +239,6 @@ fn default_companion_device_db_manager_get_device_test_success() {
     let retrieved_device = result.unwrap();
     assert_eq!(retrieved_device.template_id, 123);
     assert_eq!(retrieved_device.device_key.device_id, "device1");
-    assert_eq!(retrieved_device.max_auth_trust_level, AuthTrustLevel::Atl3);
 }
 
 #[test]
@@ -709,7 +707,6 @@ fn default_companion_device_db_manager_read_device_db_test_success() {
     parcel.write_u16(3);
     parcel.write_u16(PROTOCOL_ID_INVALID);
     parcel.write_u16(SECURE_PROTOCOL_ID_INVALID);
-    parcel.write_i32(AuthTrustLevel::Atl3 as i32);
 
     let serialized_data = parcel.as_slice().to_vec();
 
@@ -723,42 +720,6 @@ fn default_companion_device_db_manager_read_device_db_test_success() {
     assert_eq!(manager.companion_device_infos.len(), 1);
     assert!(manager.get_device(123).is_ok());
     assert_eq!(manager.get_device(123).unwrap().enrolled_protocol_id, PROTOCOL_ID_INVALID);
-    assert_eq!(manager.get_device(123).unwrap().max_auth_trust_level, AuthTrustLevel::Atl3);
-}
-
-#[test]
-fn default_companion_device_db_manager_read_device_db_test_invalid_max_atl() {
-    let _guard = ut_registry_guard!();
-    log_i!("default_companion_device_db_manager_read_device_db_test_invalid_max_atl start");
-
-    let mut parcel = Parcel::new();
-    parcel.write_i32(CURRENT_VERSION);
-    parcel.write_u32(1);
-    parcel.write_u64(123);
-    parcel.write_string("device1");
-    parcel.write_i32(1);
-    parcel.write_i32(100);
-    parcel.write_i32(0);
-    parcel.write_i32(100);
-    parcel.write_i32(1);
-    parcel.write_i32(0);
-    parcel.write_u64(1000);
-    parcel.write_u32(1);
-    parcel.write_i32(0);
-    parcel.write_u16(PROTOCOL_ID_INVALID);
-    parcel.write_u16(SECURE_PROTOCOL_ID_INVALID);
-    parcel.write_i32(12345);
-
-    let serialized_data = parcel.as_slice().to_vec();
-
-    let mut mock_storage_io = MockStorageIo::new();
-    mock_storage_io.expect_read().returning(move || Ok(serialized_data.clone()));
-    StorageIoRegistry::set(Box::new(mock_storage_io));
-
-    let mut manager = DefaultCompanionDeviceDbManager::new();
-    let result = manager.read_device_db();
-    assert_eq!(result, Err(ErrorCode::GeneralError));
-    assert_eq!(manager.companion_device_infos.len(), 0);
 }
 
 #[test]
@@ -1855,7 +1816,6 @@ fn default_companion_device_db_manager_read_db_test_protocol_roundtrip() {
         assert!(reloaded.read_device_db().is_ok());
     }
     assert_eq!(reloaded.get_device(123).unwrap().enrolled_protocol_id, NON_DEFAULT_PROTOCOL_ID);
-    assert_eq!(reloaded.get_device(123).unwrap().max_auth_trust_level, AuthTrustLevel::Atl3);
 }
 
 #[test]
