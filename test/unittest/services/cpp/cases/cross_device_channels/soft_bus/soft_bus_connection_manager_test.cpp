@@ -72,7 +72,7 @@ std::shared_ptr<NiceMock<MockSoftBusCoordinatorAdapter>> InstallCoordinatorMock(
                                   ConnectDecisionCallback callback) { callback(true); }));
     ON_CALL(*coordinator, RegisterDisconnectRequestedCallback(_))
         .WillByDefault(Return(ByMove(std::make_unique<Subscription>([]() {}))));
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator);
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator);
     return coordinator;
 }
 
@@ -255,7 +255,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_003, TestSize.Level0)
     ON_CALL(mockSoftBusAdapter_, SendBytes(_, _)).WillByDefault(Return(true));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
@@ -283,7 +283,7 @@ HWTEST_F(SoftBusConnectionManagerTest, SendMessage_004, TestSize.Level0)
     ON_CALL(mockSoftBusAdapter_, SendBytes(_, _)).WillByDefault(Return(true));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
@@ -691,7 +691,7 @@ HWTEST_F(SoftBusConnectionManagerTest, Destructor_002, TestSize.Level0)
     ON_CALL(mockSoftBusAdapter_, ShutdownSocket(_)).WillByDefault(Return());
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     {
         auto manager = SoftBusConnectionManager::Create();
@@ -717,7 +717,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleSoftBusServiceReady_001, TestSize.L
     ON_CALL(mockSoftBusAdapter_, CreateServerSocket()).WillByDefault(Return(std::optional<int32_t>(1)));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
@@ -735,7 +735,7 @@ HWTEST_F(SoftBusConnectionManagerTest, HandleSoftBusServiceReady_002, TestSize.L
     ON_CALL(mockSoftBusAdapter_, CreateServerSocket()).WillByDefault(Return(std::optional<int32_t>(1)));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
@@ -775,7 +775,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_002, TestSize.Level0)
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);
@@ -804,7 +804,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_RegistersOnOutboundConnect
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     std::vector<std::string> added;
     std::vector<std::string> removed;
@@ -845,7 +845,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_ReleasesGrant_WhenSocketCr
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::nullopt));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     std::vector<std::string> added;
     std::vector<std::string> released;
@@ -945,7 +945,7 @@ HWTEST_F(SoftBusConnectionManagerTest, OpenConnection_RejectsWhenMaxConnectionsR
     ON_CALL(mockSoftBusAdapter_, CreateClientSocket(_, _)).WillByDefault(Return(std::optional<int32_t>(INT32_2)));
 
     auto softBusAdapter = std::shared_ptr<ISoftBusAdapter>(&mockSoftBusAdapter_, [](ISoftBusAdapter *) {});
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto manager = SoftBusConnectionManager::Create();
     ASSERT_NE(manager, nullptr);

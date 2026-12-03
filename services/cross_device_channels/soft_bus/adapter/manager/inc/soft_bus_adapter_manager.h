@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef SOFT_BUS_CHANNEL_ADAPTER_MANAGER_H
-#define SOFT_BUS_CHANNEL_ADAPTER_MANAGER_H
+#ifndef SOFT_BUS_ADAPTER_MANAGER_H
+#define SOFT_BUS_ADAPTER_MANAGER_H
 
 #include <memory>
 
@@ -28,9 +28,9 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class SoftBusChannelAdapterManager : public NoCopyable {
+class SoftBusAdapterManager : public NoCopyable {
 public:
-    static SoftBusChannelAdapterManager &GetInstance();
+    static SoftBusAdapterManager &GetInstance();
 
     IDeviceManagerAdapter &GetDeviceManagerAdapter();
     void SetDeviceManagerAdapter(std::shared_ptr<IDeviceManagerAdapter> adapter);
@@ -46,8 +46,8 @@ public:
 #endif // ENABLE_TEST
 
 private:
-    SoftBusChannelAdapterManager() = default;
-    ~SoftBusChannelAdapterManager() = default;
+    SoftBusAdapterManager() = default;
+    ~SoftBusAdapterManager() = default;
 
     void AbortIfAdapterUninitialized(const char *adapterName);
 
@@ -58,21 +58,21 @@ private:
 
 inline IDeviceManagerAdapter &GetDeviceManagerAdapter()
 {
-    return SoftBusChannelAdapterManager::GetInstance().GetDeviceManagerAdapter();
+    return SoftBusAdapterManager::GetInstance().GetDeviceManagerAdapter();
 }
 
 inline ISoftBusAdapter &GetSoftBusAdapter()
 {
-    return SoftBusChannelAdapterManager::GetInstance().GetSoftBusAdapter();
+    return SoftBusAdapterManager::GetInstance().GetSoftBusAdapter();
 }
 
 inline ISoftBusCoordinatorAdapter &GetSoftBusCoordinatorAdapter()
 {
-    return SoftBusChannelAdapterManager::GetInstance().GetSoftBusCoordinatorAdapter();
+    return SoftBusAdapterManager::GetInstance().GetSoftBusCoordinatorAdapter();
 }
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFT_BUS_CHANNEL_ADAPTER_MANAGER_H
+#endif // SOFT_BUS_ADAPTER_MANAGER_H

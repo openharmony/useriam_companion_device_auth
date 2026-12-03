@@ -92,7 +92,7 @@ public:
     {
         auto channel = SoftBusChannel::Create();
         if (channel != nullptr) {
-            SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator_);
+            SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator_);
         }
         return channel;
     }

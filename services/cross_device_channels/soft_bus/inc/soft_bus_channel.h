@@ -4,8 +4,8 @@
  * you may not use this file except in compliance with the License.
  */
 
-#ifndef SOFTBUS_CHANNEL_H
-#define SOFTBUS_CHANNEL_H
+#ifndef SOFT_BUS_CHANNEL_H
+#define SOFT_BUS_CHANNEL_H
 
 #include <memory>
 #include <string>
@@ -76,4 +76,4 @@ private:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // SOFTBUS_CHANNEL_H
+#endif // SOFT_BUS_CHANNEL_H

@@ -19,16 +19,16 @@
 
 #include "fuzzer/FuzzedDataProvider.h"
 
+#include "enum_converter.h"
 #include "fuzz_constants.h"
 #include "fuzz_data_generator.h"
 #include "fuzz_registry.h"
-#include "service_converter.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-using ServiceConverterFuzzFunction = void (*)(FuzzedDataProvider &fuzzData);
+using EnumConverterFuzzFunction = void (*)(FuzzedDataProvider &fuzzData);
 
 namespace {
 constexpr uint8_t CONVERTER_TYPE_PROTOCOL_ID = 0;
@@ -160,22 +160,22 @@ static void FuzzFromUnderlyingVec(FuzzedDataProvider &fuzzData)
     }
 }
 
-static const ServiceConverterFuzzFunction g_fuzzFuncs[] = {
+static const EnumConverterFuzzFunction FUZZ_FUNCS[] = {
     FuzzToUnderlying,
     FuzzFromUnderlying,
     FuzzToUnderlyingVec,
     FuzzFromUnderlyingVec,
 };
 
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(ServiceConverterFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(EnumConverterFuzzFunction);
 
-void FuzzServiceConverter(FuzzedDataProvider &fuzzData)
+void FuzzEnumConverter(FuzzedDataProvider &fuzzData)
 {
     for (size_t i = 0; i < NUM_FUZZ_OPERATIONS; ++i) {
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](fuzzData);
+        FUZZ_FUNCS[i](fuzzData);
 
         EnsureAllTaskExecuted();
     }
@@ -187,13 +187,13 @@ void FuzzServiceConverter(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](fuzzData);
+        FUZZ_FUNCS[operation](fuzzData);
 
         EnsureAllTaskExecuted();
     }
 }
 
-FUZZ_REGISTER(FuzzServiceConverter)
+FUZZ_REGISTER(FuzzEnumConverter)
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

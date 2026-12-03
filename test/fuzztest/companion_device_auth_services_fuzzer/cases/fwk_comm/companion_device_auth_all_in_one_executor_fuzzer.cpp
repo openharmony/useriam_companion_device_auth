@@ -23,178 +23,258 @@
 #include "fuzz_constants.h"
 #include "fuzz_data_generator.h"
 #include "fuzz_registry.h"
-#include "fwk_common.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-constexpr int32_t INT32_5 = 5;
-constexpr int32_t INT32_100 = 100;
+using AllInOneExecutorFuzzFunction = void (*)(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData);
 
-// Mock callback for testing
-class MockExecuteCallback : public FwkIExecuteCallback {
-public:
-    void OnResult(FwkResultCode result, const std::vector<uint8_t> &extraInfo) override
-    {
-        (void)result;
-        (void)extraInfo;
-    }
-
-    // Also implement the base interface version
-    void OnResult(ResultCode result) override
-    {
-        (void)result;
-    }
-
-    void OnAcquireInfo(int32_t acquire, const std::vector<uint8_t> &extraInfo) override
-    {
-        (void)acquire;
-        (void)extraInfo;
-    }
-
-    void OnMessage(int destRole, const std::vector<uint8_t> &msg) override
-    {
-        (void)destRole;
-        (void)msg;
-    }
-};
-
-using CompanionDeviceAuthAllInOneExecutorFuzzFunction = void (*)(
-    std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &);
-
-static void FuzzOp0(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzGetExecutorInfo(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
     (void)fuzzData;
-    // Test GetExecutorInfo
     FwkExecutorInfo info;
-    (void)exec->GetExecutorInfo(info);
+    (void)executor->GetExecutorInfo(info);
 }
 
-static void FuzzOp1(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzOnRegisterFinish(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test OnRegisterFinish
-    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
     std::vector<uint64_t> templateIdList;
-    for (uint8_t j = 0; j < templateCount; ++j) {
+    uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_CAPABILITIES_COUNT);
+    for (uint8_t i = 0; i < count; ++i) {
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    uint32_t pubKeySize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_KEY_LENGTH);
-    std::vector<uint8_t> frameworkPublicKey = fuzzData.ConsumeBytes<uint8_t>(pubKeySize);
-    uint32_t extraInfoSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> extraInfo = fuzzData.ConsumeBytes<uint8_t>(extraInfoSize);
-    (void)exec->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
+
+    std::vector<uint8_t> frameworkPublicKey =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+    std::vector<uint8_t> extraInfo =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+    (void)executor->OnRegisterFinish(templateIdList, frameworkPublicKey, extraInfo);
 }
 
-static void FuzzOp2(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzSendMessage(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test SendMessage
     uint64_t scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     int32_t srcRole = fuzzData.ConsumeIntegral<int32_t>();
-    uint32_t msgSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> msg = fuzzData.ConsumeBytes<uint8_t>(msgSize);
-    (void)exec->SendMessage(scheduleId, srcRole, msg);
+    std::vector<uint8_t> msg =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+    (void)executor->SendMessage(scheduleId, srcRole, msg);
 }
 
-static void FuzzOp3(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzEnroll(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor, FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test Enroll
     uint64_t scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     FwkEnrollParam param;
+    param.tokenId = fuzzData.ConsumeIntegral<uint32_t>();
+    param.extraInfo =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
     param.userId = fuzzData.ConsumeIntegral<int32_t>();
-    param.tokenId = fuzzData.ConsumeIntegral<uint64_t>();
-    auto callback = std::make_shared<MockExecuteCallback>();
-    (void)exec->Enroll(scheduleId, param, callback);
+
+    class FakeCallback : public FwkIExecuteCallback {
+    public:
+        void OnResult(FwkResultCode result, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)result;
+            (void)extraInfo;
+        }
+        void OnResult(ResultCode result) override
+        {
+            (void)result;
+        }
+        void OnAcquireInfo(int32_t acquire, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)acquire;
+            (void)extraInfo;
+        }
+        void OnMessage(int destRole, const std::vector<uint8_t> &msg) override
+        {
+            (void)destRole;
+            (void)msg;
+        }
+    };
+    auto callback = std::make_shared<FakeCallback>();
+    (void)executor->Enroll(scheduleId, param, callback);
 }
 
-static void FuzzOp4(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzAuthenticate(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test Authenticate
     uint64_t scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
     FwkAuthenticateParam param;
+    param.tokenId = fuzzData.ConsumeIntegral<uint32_t>();
+    param.extraInfo =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+    param.endAfterFirstFail = fuzzData.ConsumeBool();
+    param.authIntent = fuzzData.ConsumeIntegral<int32_t>();
     param.userId = fuzzData.ConsumeIntegral<int32_t>();
-    param.tokenId = fuzzData.ConsumeIntegral<uint64_t>();
-    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
-    for (uint8_t j = 0; j < templateCount; ++j) {
+
+    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_CAPABILITIES_COUNT);
+    for (uint8_t i = 0; i < templateCount; ++i) {
         param.templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    auto callback = std::make_shared<MockExecuteCallback>();
-    (void)exec->Authenticate(scheduleId, param, callback);
+
+    class FakeCallback : public FwkIExecuteCallback {
+    public:
+        void OnResult(FwkResultCode result, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)result;
+            (void)extraInfo;
+        }
+        void OnResult(ResultCode result) override
+        {
+            (void)result;
+        }
+        void OnAcquireInfo(int32_t acquire, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)acquire;
+            (void)extraInfo;
+        }
+        void OnMessage(int destRole, const std::vector<uint8_t> &msg) override
+        {
+            (void)destRole;
+            (void)msg;
+        }
+    };
+    auto callback = std::make_shared<FakeCallback>();
+    (void)executor->Authenticate(scheduleId, param, callback);
 }
 
-static void FuzzOp5(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzDelete(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor, FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test Delete
-    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
     std::vector<uint64_t> templateIdList;
-    for (uint8_t j = 0; j < templateCount; ++j) {
+    uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_CAPABILITIES_COUNT);
+    for (uint8_t i = 0; i < count; ++i) {
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    (void)exec->Delete(templateIdList);
+    (void)executor->Delete(templateIdList);
 }
 
-static void FuzzOp6(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzCancel(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor, FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test Cancel
     uint64_t scheduleId = fuzzData.ConsumeIntegral<uint64_t>();
-    (void)exec->Cancel(scheduleId);
+    (void)executor->Cancel(scheduleId);
 }
 
-static void FuzzOp7(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzSendCommand(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test SendCommand
-    FwkPropertyMode commandId = static_cast<FwkPropertyMode>(fuzzData.ConsumeIntegral<int32_t>());
-    uint32_t extraInfoSize = fuzzData.ConsumeIntegralInRange<uint32_t>(0, FUZZ_MAX_MESSAGE_LENGTH);
-    std::vector<uint8_t> extraInfo = fuzzData.ConsumeBytes<uint8_t>(extraInfoSize);
-    auto callback = std::make_shared<MockExecuteCallback>();
-    (void)exec->SendCommand(commandId, extraInfo, callback);
+    FwkPropertyMode commandId = static_cast<FwkPropertyMode>(fuzzData.ConsumeIntegral<uint32_t>());
+    std::vector<uint8_t> extraInfo =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+
+    class FakeCallback : public FwkIExecuteCallback {
+    public:
+        void OnResult(FwkResultCode result, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)result;
+            (void)extraInfo;
+        }
+        void OnResult(ResultCode result) override
+        {
+            (void)result;
+        }
+        void OnAcquireInfo(int32_t acquire, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)acquire;
+            (void)extraInfo;
+        }
+        void OnMessage(int destRole, const std::vector<uint8_t> &msg) override
+        {
+            (void)destRole;
+            (void)msg;
+        }
+    };
+    auto callback = std::make_shared<FakeCallback>();
+    (void)executor->SendCommand(commandId, extraInfo, callback);
 }
 
-static void FuzzOp8(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzGetProperty(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test GetProperty
-    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
     std::vector<uint64_t> templateIdList;
-    for (uint8_t j = 0; j < templateCount; ++j) {
+    uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_CAPABILITIES_COUNT);
+    for (uint8_t i = 0; i < count; ++i) {
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    uint8_t keyCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
+
     std::vector<FwkAttributeKey> keys;
-    for (uint8_t j = 0; j < keyCount; ++j) {
+    uint8_t keyCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, 5);
+    for (uint8_t i = 0; i < keyCount; ++i) {
         keys.push_back(static_cast<FwkAttributeKey>(fuzzData.ConsumeIntegral<uint32_t>()));
     }
+
     FwkProperty property;
-    (void)exec->GetProperty(templateIdList, keys, property);
+    (void)executor->GetProperty(templateIdList, keys, property);
 }
 
-static void FuzzOp9(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &exec, FuzzedDataProvider &fuzzData)
+static void FuzzSetCachedTemplates(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
 {
-    (void)fuzzData;
-    // Test SetCachedTemplates
-    uint8_t templateCount = fuzzData.ConsumeIntegralInRange<uint8_t>(0, INT32_5);
     std::vector<uint64_t> templateIdList;
-    for (uint8_t j = 0; j < templateCount; ++j) {
+    uint8_t count = fuzzData.ConsumeIntegralInRange<uint8_t>(0, FUZZ_MAX_CAPABILITIES_COUNT);
+    for (uint8_t i = 0; i < count; ++i) {
         templateIdList.push_back(fuzzData.ConsumeIntegral<uint64_t>());
     }
-    (void)exec->SetCachedTemplates(templateIdList);
+    (void)executor->SetCachedTemplates(templateIdList);
 }
 
-static const CompanionDeviceAuthAllInOneExecutorFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3,
-    FuzzOp4, FuzzOp5, FuzzOp6, FuzzOp7, FuzzOp8, FuzzOp9 };
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(CompanionDeviceAuthAllInOneExecutorFuzzFunction);
+static void FuzzHandleFreezeRelatedCommand(std::shared_ptr<CompanionDeviceAuthAllInOneExecutor> &executor,
+    FuzzedDataProvider &fuzzData)
+{
+    FwkPropertyMode commandId = static_cast<FwkPropertyMode>(fuzzData.ConsumeIntegral<uint32_t>());
+    std::vector<uint8_t> extraInfo =
+        fuzzData.ConsumeBytes<uint8_t>(fuzzData.ConsumeIntegralInRange<size_t>(0, FUZZ_MAX_MESSAGE_LENGTH));
+
+    class FakeCallback : public FwkIExecuteCallback {
+    public:
+        void OnResult(FwkResultCode result, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)result;
+            (void)extraInfo;
+        }
+        void OnResult(ResultCode result) override
+        {
+            (void)result;
+        }
+        void OnAcquireInfo(int32_t acquire, const std::vector<uint8_t> &extraInfo) override
+        {
+            (void)acquire;
+            (void)extraInfo;
+        }
+        void OnMessage(int destRole, const std::vector<uint8_t> &msg) override
+        {
+            (void)destRole;
+            (void)msg;
+        }
+    };
+    auto callback = std::make_shared<FakeCallback>();
+    (void)executor->SendCommand(commandId, extraInfo, callback);
+}
+
+static const AllInOneExecutorFuzzFunction FUZZ_FUNCS[] = {
+    FuzzGetExecutorInfo,
+    FuzzOnRegisterFinish,
+    FuzzSendMessage,
+    FuzzEnroll,
+    FuzzAuthenticate,
+    FuzzDelete,
+    FuzzCancel,
+    FuzzSendCommand,
+    FuzzGetProperty,
+    FuzzSetCachedTemplates,
+    FuzzHandleFreezeRelatedCommand,
+};
+
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(AllInOneExecutorFuzzFunction);
 
 void FuzzCompanionDeviceAuthAllInOneExecutor(FuzzedDataProvider &fuzzData)
 {
-    auto exec = CompanionDeviceAuthAllInOneExecutor::Create();
-    if (!exec) {
+    auto executor = CompanionDeviceAuthAllInOneExecutor::Create();
+    if (!executor) {
         return;
     }
 
@@ -202,21 +282,20 @@ void FuzzCompanionDeviceAuthAllInOneExecutor(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](exec, fuzzData);
+        FUZZ_FUNCS[i](executor, fuzzData);
         EnsureAllTaskExecuted();
     }
 
-    constexpr uint32_t loopCount = INT32_100;
+    constexpr uint32_t loopCount = BASE_LOOP_COUNT + NUM_FUZZ_OPERATIONS * LOOP_PER_OPERATION;
     for (uint32_t i = 0; i < loopCount; ++i) {
         if (!fuzzData.remaining_bytes()) {
             break;
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](exec, fuzzData);
+        FUZZ_FUNCS[operation](executor, fuzzData);
+        EnsureAllTaskExecuted();
     }
-
-    EnsureAllTaskExecuted();
 }
 
 FUZZ_REGISTER(FuzzCompanionDeviceAuthAllInOneExecutor)

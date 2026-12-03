@@ -27,13 +27,13 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-SoftBusChannelAdapterManager &SoftBusChannelAdapterManager::GetInstance()
+SoftBusAdapterManager &SoftBusAdapterManager::GetInstance()
 {
-    static SoftBusChannelAdapterManager instance;
+    static SoftBusAdapterManager instance;
     return instance;
 }
 
-IDeviceManagerAdapter &SoftBusChannelAdapterManager::GetDeviceManagerAdapter()
+IDeviceManagerAdapter &SoftBusAdapterManager::GetDeviceManagerAdapter()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (deviceManagerAdapter_ == nullptr) {
@@ -43,13 +43,13 @@ IDeviceManagerAdapter &SoftBusChannelAdapterManager::GetDeviceManagerAdapter()
     return *deviceManagerAdapter_;
 }
 
-void SoftBusChannelAdapterManager::SetDeviceManagerAdapter(std::shared_ptr<IDeviceManagerAdapter> adapter)
+void SoftBusAdapterManager::SetDeviceManagerAdapter(std::shared_ptr<IDeviceManagerAdapter> adapter)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     deviceManagerAdapter_ = adapter;
 }
 
-ISoftBusAdapter &SoftBusChannelAdapterManager::GetSoftBusAdapter()
+ISoftBusAdapter &SoftBusAdapterManager::GetSoftBusAdapter()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (softBusAdapter_ == nullptr) {
@@ -59,13 +59,13 @@ ISoftBusAdapter &SoftBusChannelAdapterManager::GetSoftBusAdapter()
     return *softBusAdapter_;
 }
 
-void SoftBusChannelAdapterManager::SetSoftBusAdapter(std::shared_ptr<ISoftBusAdapter> adapter)
+void SoftBusAdapterManager::SetSoftBusAdapter(std::shared_ptr<ISoftBusAdapter> adapter)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     softBusAdapter_ = adapter;
 }
 
-ISoftBusCoordinatorAdapter &SoftBusChannelAdapterManager::GetSoftBusCoordinatorAdapter()
+ISoftBusCoordinatorAdapter &SoftBusAdapterManager::GetSoftBusCoordinatorAdapter()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (softBusCoordinatorAdapter_ == nullptr) {
@@ -75,20 +75,20 @@ ISoftBusCoordinatorAdapter &SoftBusChannelAdapterManager::GetSoftBusCoordinatorA
     return *softBusCoordinatorAdapter_;
 }
 
-void SoftBusChannelAdapterManager::SetSoftBusCoordinatorAdapter(std::shared_ptr<ISoftBusCoordinatorAdapter> adapter)
+void SoftBusAdapterManager::SetSoftBusCoordinatorAdapter(std::shared_ptr<ISoftBusCoordinatorAdapter> adapter)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     softBusCoordinatorAdapter_ = adapter;
 }
 
-void SoftBusChannelAdapterManager::AbortIfAdapterUninitialized(const char *adapterName)
+void SoftBusAdapterManager::AbortIfAdapterUninitialized(const char *adapterName)
 {
     IAM_LOGE("%{public}s adapter is not initialized, abort", adapterName);
     std::abort();
 }
 
 #ifdef ENABLE_TEST
-void SoftBusChannelAdapterManager::Reset()
+void SoftBusAdapterManager::Reset()
 {
     deviceManagerAdapter_ = nullptr;
     softBusAdapter_ = nullptr;

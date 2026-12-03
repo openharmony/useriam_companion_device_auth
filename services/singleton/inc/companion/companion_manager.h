@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_COMPANION_DEVICE_MANAGER_H
-#define COMPANION_DEVICE_AUTH_COMPANION_DEVICE_MANAGER_H
+#ifndef COMPANION_DEVICE_AUTH_COMPANION_MANAGER_H
+#define COMPANION_DEVICE_AUTH_COMPANION_MANAGER_H
 
 #include <cstdint>
 #include <functional>
@@ -107,4 +107,4 @@ public:
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_AUTH_COMPANION_DEVICE_MANAGER_H
+#endif // COMPANION_DEVICE_AUTH_COMPANION_MANAGER_H

@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_SERVICE_CONVERTER_H
-#define COMPANION_DEVICE_AUTH_SERVICE_CONVERTER_H
+#ifndef COMPANION_DEVICE_AUTH_ENUM_CONVERTER_H
+#define COMPANION_DEVICE_AUTH_ENUM_CONVERTER_H
 
 #include <cstdint>
 #include <cstring>
@@ -85,4 +85,4 @@ inline std::vector<uint8_t> ConvertUint64ToUint8Vec(uint64_t value)
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_AUTH_SERVICE_CONVERTER_H
+#endif // COMPANION_DEVICE_AUTH_ENUM_CONVERTER_H

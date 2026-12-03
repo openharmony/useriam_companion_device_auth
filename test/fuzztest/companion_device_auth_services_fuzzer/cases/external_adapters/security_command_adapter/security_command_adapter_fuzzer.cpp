@@ -77,7 +77,7 @@ static void FuzzMultipleInitializes(std::shared_ptr<SecurityCommandAdapterImpl> 
     }
 }
 
-static const SecurityCommandFuzzFunction g_fuzzFuncs[] = {
+static const SecurityCommandFuzzFunction FUZZ_FUNCS[] = {
     FuzzInitialize,
     FuzzInvokeCommand,
     FuzzInvokeCommandWithNullInput,
@@ -85,7 +85,7 @@ static const SecurityCommandFuzzFunction g_fuzzFuncs[] = {
     FuzzMultipleInitializes,
 };
 
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SecurityCommandFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(SecurityCommandFuzzFunction);
 
 constexpr int32_t INT32_100 = 100;
 
@@ -100,7 +100,7 @@ void FuzzSecurityCommandAdapter(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](adapter, fuzzData);
+        FUZZ_FUNCS[i](adapter, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -111,7 +111,7 @@ void FuzzSecurityCommandAdapter(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](adapter, fuzzData);
+        FUZZ_FUNCS[operation](adapter, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

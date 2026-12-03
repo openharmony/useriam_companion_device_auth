@@ -20,7 +20,7 @@
 #include "module_test_guard.h"
 #include "module_test_helpers.h"
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 #include "accesstoken_kit.h"
 #include "cross_device_comm_manager.h"
 #include "iam_logger.h"

@@ -30,12 +30,12 @@
 #include "common_message.h"
 #include "companion_icon_store.h"
 #include "companion_manager.h"
+#include "enum_converter.h"
 #include "error_guard.h"
 #include "fwk_common.h"
 #include "misc_manager.h"
 #include "request_stages.h"
 #include "security_agent.h"
-#include "service_converter.h"
 #include "singleton_manager.h"
 #include "task_runner_manager.h"
 

@@ -511,15 +511,15 @@ bool InitializeAdapterManager(FuzzedDataProvider &fuzzData)
     auto driverMgr = std::make_shared<MockDriverManagerAdapter>(fuzzData);
     adapterMgr.SetDriverManagerAdapter(driverMgr);
 
-    // Note: DeviceManagerAdapter and SoftBusAdapter are managed by SoftBusChannelAdapterManager
+    // Note: DeviceManagerAdapter and SoftBusAdapter are managed by SoftBusAdapterManager
     auto softBusAdapter = std::make_shared<MockSoftBusAdapter>(fuzzData);
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto deviceMgrAdapter = std::make_shared<MockDeviceManagerAdapter>(fuzzData);
-    SoftBusChannelAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceMgrAdapter);
+    SoftBusAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceMgrAdapter);
 
     auto softBusCoordinatorAdapter = std::make_shared<FuzzSoftBusCoordinatorAdapter>();
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
 
     auto userAuthAdapter = std::make_shared<MockUserAuthAdapter>(fuzzData);
     adapterMgr.SetUserAuthAdapter(userAuthAdapter);
@@ -571,7 +571,7 @@ void FireFuzzActiveUserIdChange(int32_t userId)
 void CleanupAdapterManager()
 {
     AdapterManager::GetInstance().Reset();
-    SoftBusChannelAdapterManager::GetInstance().Reset();
+    SoftBusAdapterManager::GetInstance().Reset();
     g_fuzzActiveUserId = 0;
     g_fuzzActiveUserCb = nullptr;
     g_fuzzActiveUserKeyChangeCb = nullptr;

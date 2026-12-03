@@ -129,20 +129,20 @@ private:
 bool InitSoftBusAdapter(FuzzedDataProvider &fuzzData)
 {
     auto softBusAdapter = std::make_shared<MockSoftBusAdapterForChannel>(fuzzData);
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter);
 
     auto deviceMgrAdapter = std::make_shared<MockDeviceManagerAdapterForChannel>(fuzzData);
-    SoftBusChannelAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceMgrAdapter);
+    SoftBusAdapterManager::GetInstance().SetDeviceManagerAdapter(deviceMgrAdapter);
 
     auto softBusCoordinatorAdapter = std::make_shared<FuzzSoftBusCoordinatorAdapter>();
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(softBusCoordinatorAdapter);
 
     return true;
 }
 
 void CleanupSoftBusAdapter()
 {
-    SoftBusChannelAdapterManager::GetInstance().Reset();
+    SoftBusAdapterManager::GetInstance().Reset();
 }
 
 bool InitializeChannelAdapters(FuzzedDataProvider &fuzzData)

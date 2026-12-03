@@ -60,7 +60,7 @@ MockGuard::MockGuard()
 {
     SingletonManager::GetInstance().Reset();
     AdapterManager::GetInstance().Reset();
-    SoftBusChannelAdapterManager::GetInstance().Reset();
+    SoftBusAdapterManager::GetInstance().Reset();
     CreateMocks();
     SetupDefaultBehaviors();
 }
@@ -131,10 +131,10 @@ void MockGuard::CreateMocks()
 
     // SoftBus adapter mocks
     softBusDeviceManagerAdapter_ = std::make_shared<MockDeviceManagerAdapter>();
-    SoftBusChannelAdapterManager::GetInstance().SetDeviceManagerAdapter(softBusDeviceManagerAdapter_);
+    SoftBusAdapterManager::GetInstance().SetDeviceManagerAdapter(softBusDeviceManagerAdapter_);
 
     softBusAdapter_ = std::make_shared<MockSoftBusAdapter>();
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter_);
+    SoftBusAdapterManager::GetInstance().SetSoftBusAdapter(softBusAdapter_);
 }
 
 void MockGuard::SetupDefaultBehaviors()
@@ -379,7 +379,7 @@ MockGuard::~MockGuard()
     // This must happen before we try to set them to nullptr
     SingletonManager::GetInstance().Reset();
     AdapterManager::GetInstance().Reset();
-    SoftBusChannelAdapterManager::GetInstance().Reset();
+    SoftBusAdapterManager::GetInstance().Reset();
 
     // Clear all GMock expectations before destroying mocks
     // This prevents UBSAN errors during mock destruction when internal state is corrupted

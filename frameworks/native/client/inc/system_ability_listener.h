@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef SYSTEM_ABILITY_SERVICE_STATUS_LISTENER_H
-#define SYSTEM_ABILITY_SERVICE_STATUS_LISTENER_H
+#ifndef SYSTEM_ABILITY_LISTENER_H
+#define SYSTEM_ABILITY_LISTENER_H
 
 #include "system_ability_status_change_stub.h"
 
@@ -46,4 +46,4 @@ private:
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
-#endif // SYSTEM_ABILITY_SERVICE_STATUS_LISTENER_H
+#endif // SYSTEM_ABILITY_LISTENER_H

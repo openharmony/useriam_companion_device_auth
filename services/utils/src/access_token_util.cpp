@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 
 #include "accesstoken_kit.h"
 #include "ipc_object_stub.h"
@@ -26,7 +26,7 @@
 #include "xcollie_helper.h"
 
 #define LOG_TAG "CDA_SA"
-#define LOG_FILE_ID LOG_FILE_ACCESS_TOKEN_KIT
+#define LOG_FILE_ID LOG_FILE_ACCESS_TOKEN_UTIL
 
 namespace OHOS {
 namespace UserIam {

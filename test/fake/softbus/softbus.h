@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef SOFT_BUS_H
-#define SOFT_BUS_H
+#ifndef SOFTBUS_H
+#define SOFTBUS_H
 
 #ifdef __cplusplus
 #if __cplusplus
@@ -30,4 +30,4 @@ extern "C" {
 #endif /* __cplusplus */
 #endif /* __cplusplus */
 
-#endif /* SOFT_BUS_H */
+#endif /* SOFTBUS_H */

@@ -13,34 +13,30 @@
  * limitations under the License.
  */
 
-#include "default_executor_factory.h"
+#ifndef EXECUTOR_FACTORY_IMPL_H
+#define EXECUTOR_FACTORY_IMPL_H
 
-#include "iam_check.h"
-#include "iam_logger.h"
+#include <memory>
 
-#include "companion_device_auth_all_in_one_executor.h"
-
-#define LOG_TAG "CDA_SA"
-#define LOG_FILE_ID LOG_FILE_DEFAULT_EXECUTOR_FACTORY
+#include "fwk_comm/executor_factory.h"
 
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-std::shared_ptr<ExecutorFactoryImpl> ExecutorFactoryImpl::Create()
-{
-    IAM_LOGI("start");
-    auto factory = std::shared_ptr<ExecutorFactoryImpl>(new (std::nothrow) ExecutorFactoryImpl());
-    ENSURE_OR_RETURN_VAL(factory != nullptr, nullptr);
-    return factory;
-}
+class ExecutorFactoryImpl : public IExecutorFactory {
+public:
+    static std::shared_ptr<ExecutorFactoryImpl> Create();
+    ~ExecutorFactoryImpl() override = default;
 
-std::shared_ptr<FwkIAuthExecutorHdi> ExecutorFactoryImpl::CreateExecutor()
-{
-    IAM_LOGI("start");
-    return CompanionDeviceAuthAllInOneExecutor::Create();
-}
+    std::shared_ptr<FwkIAuthExecutorHdi> CreateExecutor() override;
+
+private:
+    ExecutorFactoryImpl() = default;
+};
 
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
 } // namespace OHOS
+
+#endif // EXECUTOR_FACTORY_IMPL_H

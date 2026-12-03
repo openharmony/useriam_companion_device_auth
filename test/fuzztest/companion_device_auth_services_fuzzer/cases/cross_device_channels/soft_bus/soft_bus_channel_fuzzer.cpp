@@ -207,9 +207,9 @@ static void FuzzOp17(std::shared_ptr<SoftBusChannel> &channel, FuzzedDataProvide
     (void)status;
 }
 
-static const SoftBusChannelFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
+static const SoftBusChannelFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
     FuzzOp7, FuzzOp8, FuzzOp9, FuzzOp10, FuzzOp11, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16, FuzzOp17 };
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(SoftBusChannelFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(SoftBusChannelFuzzFunction);
 
 void FuzzSoftBusChannel(FuzzedDataProvider &fuzzData)
 {
@@ -219,14 +219,14 @@ void FuzzSoftBusChannel(FuzzedDataProvider &fuzzData)
         return;
     }
     // Create installs the stub coordinator adapter; restore the fuzz adapter for the ops below
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(
         std::make_shared<FuzzSoftBusCoordinatorAdapter>());
 
     for (size_t i = 0; i < NUM_FUZZ_OPERATIONS; ++i) {
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](channel, fuzzData);
+        FUZZ_FUNCS[i](channel, fuzzData);
         EnsureAllTaskExecuted();
     }
 
@@ -237,7 +237,7 @@ void FuzzSoftBusChannel(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](channel, fuzzData);
+        FUZZ_FUNCS[operation](channel, fuzzData);
         EnsureAllTaskExecuted();
     }
 }

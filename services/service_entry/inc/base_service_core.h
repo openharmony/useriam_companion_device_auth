@@ -23,7 +23,7 @@
 #include "iremote_object.h"
 #include "nocopyable.h"
 
-#include "access_token_kit.h"
+#include "access_token_util.h"
 #include "common_defines.h"
 #include "companion_device_auth_stub.h"
 #include "subscription_manager.h"

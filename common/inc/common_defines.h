@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_COMMON_H
-#define COMPANION_DEVICE_AUTH_COMMON_H
+#ifndef COMPANION_DEVICE_AUTH_CDA_COMMON_DEFINES_H
+#define COMPANION_DEVICE_AUTH_CDA_COMMON_DEFINES_H
 
 #include <cstdbool>
 #include <cstdint>
@@ -122,4 +122,4 @@ constexpr size_t MAX_ARRAY_LENGTH = 90 * 1024;
 } // namespace UserIam
 } // namespace OHOS
 
-#endif // COMPANION_DEVICE_AUTH_COMMON_H
+#endif // COMPANION_DEVICE_AUTH_CDA_COMMON_DEFINES_H

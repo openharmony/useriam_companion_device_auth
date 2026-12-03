@@ -60,7 +60,7 @@ std::shared_ptr<NiceMock<MockSoftBusCoordinatorAdapter>> InstallCoordinatorMock(
     ON_CALL(*coordinator, RequestResource(_, _, _, _))
         .WillByDefault(Invoke([](const std::string &, const std::string &, ConnectionMode,
                                   ConnectDecisionCallback callback) { callback(true); }));
-    SoftBusChannelAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator);
+    SoftBusAdapterManager::GetInstance().SetSoftBusCoordinatorAdapter(coordinator);
     return coordinator;
 }
 

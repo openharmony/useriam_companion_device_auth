@@ -316,10 +316,10 @@ static void FuzzOp23(FuzzedDataProvider &fuzzData, Attributes::AttributeKey fuzz
     (void)attr;
 }
 
-static const CdaAttributesFuzzFunction g_fuzzFuncs[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
+static const CdaAttributesFuzzFunction FUZZ_FUNCS[] = { FuzzOp0, FuzzOp1, FuzzOp2, FuzzOp3, FuzzOp4, FuzzOp5, FuzzOp6,
     FuzzOp7, FuzzOp8, FuzzOp9, FuzzOp10, FuzzOp11, FuzzOp12, FuzzOp13, FuzzOp14, FuzzOp15, FuzzOp16, FuzzOp17, FuzzOp18,
     FuzzOp19, FuzzOp20, FuzzOp21, FuzzOp22, FuzzOp23 };
-constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(g_fuzzFuncs) / sizeof(CdaAttributesFuzzFunction);
+constexpr uint8_t NUM_FUZZ_OPERATIONS = sizeof(FUZZ_FUNCS) / sizeof(CdaAttributesFuzzFunction);
 
 void FuzzAttributes(FuzzedDataProvider &fuzzData)
 {
@@ -329,7 +329,7 @@ void FuzzAttributes(FuzzedDataProvider &fuzzData)
         if (fuzzData.remaining_bytes() < MINIMUM_REMAINING_BYTES) {
             break;
         }
-        g_fuzzFuncs[i](fuzzData, fuzzKey);
+        FUZZ_FUNCS[i](fuzzData, fuzzKey);
         EnsureAllTaskExecuted();
     }
 
@@ -340,7 +340,7 @@ void FuzzAttributes(FuzzedDataProvider &fuzzData)
         }
 
         uint8_t operation = fuzzData.ConsumeIntegralInRange<uint8_t>(0, NUM_FUZZ_OPERATIONS - 1);
-        g_fuzzFuncs[operation](fuzzData, fuzzKey);
+        FUZZ_FUNCS[operation](fuzzData, fuzzKey);
     }
 
     EnsureAllTaskExecuted();

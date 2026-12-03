@@ -110,7 +110,7 @@ HWTEST_F(IamSafeArithmeticTest, SafeSub_Signed_NoUnderflow, TestSize.Level0)
     EXPECT_EQ(SafeSub(200, 200).value(), 0);
     EXPECT_EQ(SafeSub(-100, -200).value(), 100);
     EXPECT_EQ(SafeSub(100, -200).value(), 300);
-    EXPECT_EQ(SafeSub(INT32_MAX, INT32_MIN).value(), -1); // INT32_MAX - INT32_MIN = -1 (overflow wraps)
+    EXPECT_FALSE(SafeSub(INT32_MAX, INT32_MIN).has_value()); // INT32_MAX - INT32_MIN overflows int32
     EXPECT_EQ(SafeSub(INT32_MIN, INT32_MIN).value(), 0);
 }
 
@@ -118,8 +118,8 @@ HWTEST_F(IamSafeArithmeticTest, SafeSub_Signed_Underflow, TestSize.Level0)
 {
     MockGuard guard;
     EXPECT_FALSE(SafeSub(INT32_MIN, 1).has_value());
-    EXPECT_FALSE(SafeSub(-100, 100).has_value());            // -100 - 100 = -200, but this should work
-    EXPECT_FALSE(SafeSub(INT32_MIN, INT32_MAX).has_value()); // INT32_MIN - INT32_MAX = 1 (would underflow)
+    EXPECT_EQ(SafeSub(-100, 100).value(), -200);
+    EXPECT_FALSE(SafeSub(INT32_MIN, INT32_MAX).has_value()); // INT32_MIN - INT32_MAX underflows int32
 }
 
 HWTEST_F(IamSafeArithmeticTest, SafeSub_DifferentTypes, TestSize.Level0)
