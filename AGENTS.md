@@ -229,12 +229,12 @@ host 本地持本端能力列表参与求交，不在 `SecBindingRequest` 加密
 ### maxAtl（设备最高校验信任等级）
 
 - **档位语义**：`DeviceStatus.maxAuthTrustLevel` 是**录入前的展示数**，为合并视图 `syncMaxAuthTrustLevel.value_or(physicalMaxAuthTrustLevel)`，对外结构体只透出这一个字段（equality 也只比对它）。两个来源字段都在 `DeviceStatusEntry` 上、不进 `DeviceStatus`：`physicalMaxAuthTrustLevel` 来自渠道层状态（兜底）；`syncMaxAuthTrustLevel` 来自最近一次成功 sync 回包外层通告 `ATTR_CDA_SA_COMPANION_MAX_ATL=200035`——伴端 v2 构建（`companion_device_auth_enable_companion_v2`）通告 ATL2，V1-only 构建不带该字段（wire 可选，旧对端 decode 成功），缺席即回退 physical。链路：回包 decode → `SyncDeviceStatus.maxAuthTrustLevel` → `ApplySyncResult` 缓存进 entry → `BuildDeviceStatus` 导出合并值。
-- **录入时刻展示值 = 设备能力推导档**：绑定创建时镜像与 DB 设备行的 `max_auth_trust_level` 取 Rust enroll 的 `max_atl(device_capability)`——逐 processor 由宣告的 esl 按驱动 GetAtl 表（`acl_from_esl` → `get_atl`）推导后取最大，经 `HostEndAddCompanionOutputFfi.max_atl` 透出；`CompanionManagerImpl` 镜像初始化 `updatedStatus.maxAuthTrustLevel = secOutput.maxAtl`，Rust 侧落库同一值。框架下发的 token ATL 单独走 `token_atl`（`ffi_output.token_atl`），只用于 token 行。重启后 DB 查询回填（`DecodePersistedCompanionStatus` → `CompanionStatus::FromPersisted`）天然一致。
-- **C++ 协商值一律不落盘**：`BuildPersistedCompanionStatus` 不填 `maxAuthTrustLevel`；`PersistedCompanionStatus.maxAuthTrustLevel` 仅 DB 读回方向使用（重启镜像重建），Rust enroll 不读该 FFI 输入。
+- **绑定后的展示值实时由 ESL 推导**：录入时 Rust enroll 逐 processor 由宣告的 esl 按驱动 GetAtl 表（`acl_from_esl` → `get_atl`）取最大，经 `HostEndAddCompanionOutputFfi.max_atl` 透出，`CompanionManagerImpl` 用它初始化镜像。Rust 不在 `companion_device_db` 主表持久化 `max_auth_trust_level`；`1002` 恢复状态时读取该模板的 processor capability 表，用同一算法现算后填入 FFI，再经 `DecodePersistedCompanionStatus` → `CompanionStatus::FromPersisted` 重建镜像。框架下发的 token ATL 单独走 `token_atl`（`ffi_output.token_atl`），只用于 token 行。
+- **C++ 协商值一律不落盘**：`BuildPersistedCompanionStatus` 不填 `maxAuthTrustLevel`；`PersistedCompanionStatus.maxAuthTrustLevel` 仅 `1002` 读回方向使用（重启镜像重建），Rust enroll 不读该 FFI 输入。
 - **Rust 无通告/决策概念**：加密内层 `AttrMaxAtl=300014`、`COMPANION_MAX_ATL` 常量、三源决策表、`physicalMaxAtl`/`syncAnnouncedMaxAtl`/`enrolledMaxAtl` FFI 面、`inner_max_atl` 跨节收集——全部不存在，勿引入。
 - 无任何安全门禁读展示档位（token 门禁走 100089 链路的 `tokenAuthAtl`）；镜像对外的档位覆盖语义见 `companion.cpp`（`HandleDeviceStatusUpdate` 恒用镜像值）。
 - **与原生 atl（`AttrAuthTrustLevel=100089`）的关系**：100089 的语义是「本次录入授予凭证/token 的档位」（policy，框架验签录入请求携带、随 SecIssueToken 加密下发、伴端存 tokenAuthAtl 门禁 token 操作）；maxAtl 是「设备能力上限」（capability，伴端自报）。方向相反，理论上授权 ≤ 能力，代码不做该比对，也不需要做。
-- **ATL0 未设置语义**：枚举含 `ATL0`（=0，未设置），未设置默认 ATL0，不再有全局 `COMPANION_MAX_AUTH_TRUST_LEVEL`。IDL `IpcDeviceStatus` 直传 int 不带 has 位；`ClientDeviceStatus` 同为裸 `int32_t`，0=ATL0=未设置；JS/ANI 对外校验 0/非法值视为缺省（optional 字段）。DB 行非法值落 ATL0（读侧枚举校验），不做迁移。
+- **ATL0 未设置语义**：枚举含 `ATL0`（=0，未设置），未设置默认 ATL0，不再有全局 `COMPANION_MAX_AUTH_TRUST_LEVEL`。IDL `IpcDeviceStatus` 直传 int 不带 has 位；`ClientDeviceStatus` 同为裸 `int32_t`，0=ATL0=未设置；JS/ANI 对外校验 0/非法值视为缺省（optional 字段）。FFI 读回非法值落 ATL0，不做迁移。
 
 ### token 补取与撤销
 

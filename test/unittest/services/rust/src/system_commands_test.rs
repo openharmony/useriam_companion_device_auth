@@ -86,7 +86,6 @@ fn create_mock_companion_device(template_id: u64) -> CompanionDevice {
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
         secure_protocol_id: 1,
-        max_auth_trust_level: AuthTrustLevel::Atl3,
     }
 }
 
@@ -413,6 +412,9 @@ fn host_get_persisted_status_test_success_with_devices() {
     mock_companion_device_db_manager
         .expect_read_device_profile()
         .returning(|| Ok(create_mock_companion_device_profile()));
+    mock_companion_device_db_manager
+        .expect_read_device_capability_info()
+        .returning(|| Ok(vec![create_mock_companion_device_capability()]));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostGetPersistedStatusInputFfi { user_key: UserKeyFfi { user_id: 100, sub_profile_id: 0 } };
@@ -420,7 +422,7 @@ fn host_get_persisted_status_test_success_with_devices() {
     let result = host_get_persisted_status(&input, &mut output);
     assert!(result.is_ok());
     assert_eq!(output.companion_status_list.len, 1);
-    assert_eq!(output.companion_status_list.data[0].max_auth_trust_level, AuthTrustLevel::Atl3 as i32);
+    assert_eq!(output.companion_status_list.data[0].max_auth_trust_level, AuthTrustLevel::Atl4 as i32);
 }
 
 #[test]
@@ -572,7 +574,6 @@ fn host_end_companion_check_test_success() {
             enrolled_capability_list: vec![1, 2, 3],
             enrolled_protocol_id: 1,
             secure_protocol_id: 1,
-            max_auth_trust_level: AuthTrustLevel::Atl0,
         })
     });
     mock_companion_device_db_manager.expect_update_device().returning(|| Ok(()));

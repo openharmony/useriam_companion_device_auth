@@ -251,7 +251,6 @@ fn mock_enrolled_device() -> CompanionDevice {
         enrolled_capability_list: vec![1, 2, 3],
         enrolled_protocol_id: 1,
         secure_protocol_id: 0,
-        max_auth_trust_level: AuthTrustLevel::Atl0,
     }
 }
 
@@ -2095,8 +2094,8 @@ fn host_enroll_request_end_test_capability_echo_subset_persists_intersection() {
     assert_eq!(added_devices.borrow().len(), 1);
     let persisted_device = added_devices.borrow()[0].clone();
     assert_eq!(persisted_device.template_id, TEMPLATE_ID);
-    // Esl2 backs Acl2, so the capability-derived row tier is ATL3.
-    assert_eq!(persisted_device.max_auth_trust_level, AuthTrustLevel::Atl3);
+    // Esl2 backs Acl2, so the derived device tier is ATL3.
+    assert_eq!(output.max_atl, AuthTrustLevel::Atl3 as i32);
     assert_eq!(output.template_id, TEMPLATE_ID);
     assert!(!output.fwk_message.as_slice().unwrap().is_empty());
     assert!(!output.sec_message.as_slice().unwrap().is_empty());
@@ -2131,7 +2130,7 @@ fn max_atl_aggregates_over_processors_test() {
     assert_eq!(max_atl(&[]), AuthTrustLevel::Atl0);
 }
 
-// The enrolled device-row tier is capability-derived: max over processors of
+// The enrolled device tier is capability-derived: max over processors of
 // get_atl(acl_from_esl(esl), esl) from the SecBindingReplyInfo announcements. The token axis
 // travels separately as output.token_atl.
 #[test]
@@ -2207,16 +2206,14 @@ fn host_enroll_request_end_test_device_row_tier_from_esl_acl() {
     };
 
     // Esl2 backs Acl2: ATL3.
-    let (result, persisted, output) = run_end(ExecutorSecurityLevel::Esl2 as i32);
+    let (result, _, output) = run_end(ExecutorSecurityLevel::Esl2 as i32);
     assert_eq!(result, Ok(()));
-    assert_eq!(persisted.unwrap().max_auth_trust_level, AuthTrustLevel::Atl3);
     assert_eq!(output.max_atl, AuthTrustLevel::Atl3 as i32);
     assert_eq!(output.token_atl, AuthTrustLevel::Atl0 as i32);
 
     // Esl1 backs Acl1: ATL1.
-    let (result, persisted, output) = run_end(ExecutorSecurityLevel::Esl1 as i32);
+    let (result, _, output) = run_end(ExecutorSecurityLevel::Esl1 as i32);
     assert_eq!(result, Ok(()));
-    assert_eq!(persisted.unwrap().max_auth_trust_level, AuthTrustLevel::Atl1);
     assert_eq!(output.max_atl, AuthTrustLevel::Atl1 as i32);
 }
 

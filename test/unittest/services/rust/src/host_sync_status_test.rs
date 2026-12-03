@@ -79,7 +79,6 @@ fn create_mock_companion_device_with_capabilities(enrolled_capability_list: Vec<
         enrolled_capability_list,
         enrolled_protocol_id: 1,
         secure_protocol_id: 1,
-        max_auth_trust_level: AuthTrustLevel::Atl0,
     }
 }
 

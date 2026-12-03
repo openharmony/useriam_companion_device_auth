@@ -14,7 +14,7 @@
  */
 
 use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, SECURE_RANDOM_MAX_ATTEMPTS,
+    ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, SECURE_RANDOM_MAX_ATTEMPTS,
 };
 use crate::common::secret::{SecretBox32, SecretVec};
 use crate::jobs::binding_signature_crypto;
@@ -118,7 +118,6 @@ impl DefaultCompanionDeviceDbManager {
             }
             parcel.write_u16(companion_device_info.enrolled_protocol_id);
             parcel.write_u16(companion_device_info.secure_protocol_id);
-            parcel.write_i32(companion_device_info.max_auth_trust_level as i32);
         }
     }
 
@@ -160,11 +159,6 @@ impl DefaultCompanionDeviceDbManager {
             }
             let enrolled_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
             let secure_protocol_id = parcel.read_u16().map_err(|e| p!(e))?;
-            let max_auth_trust_level_raw = parcel.read_i32().map_err(|e| p!(e))?;
-            let max_auth_trust_level = AuthTrustLevel::try_from(max_auth_trust_level_raw).map_err(|_| {
-                log_e!("max_auth_trust_level is invalid: {}", max_auth_trust_level_raw);
-                ErrorCode::GeneralError
-            })?;
 
             let companion_device_info = CompanionDevice {
                 template_id,
@@ -181,7 +175,6 @@ impl DefaultCompanionDeviceDbManager {
                 enrolled_capability_list,
                 enrolled_protocol_id,
                 secure_protocol_id,
-                max_auth_trust_level,
             };
 
             self.companion_device_infos.push(companion_device_info);

@@ -156,7 +156,6 @@ pub struct CompanionDevice {
     pub enrolled_capability_list: Vec<u16>,
     pub enrolled_protocol_id: u16,
     pub secure_protocol_id: u16,
-    pub max_auth_trust_level: AuthTrustLevel,
 }
 
 #[derive(Clone)]
