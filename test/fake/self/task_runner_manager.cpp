@@ -32,13 +32,9 @@ auto g_pendingTasks = std::make_shared<std::map<uint64_t, TaskRunner::Task>>();
 auto g_nextTaskId = std::make_shared<std::atomic<uint64_t>>(0);
 } // namespace
 
-TaskRunnerManager &TaskRunnerManager::GetInstance()
-{
-    static TaskRunnerManager instance;
-    return instance;
-}
-
 TaskRunnerManager::TaskRunnerManager() = default;
+
+TaskRunnerManager::~TaskRunnerManager() = default;
 
 bool TaskRunnerManager::RunningOnDefaultTaskRunner() const
 {

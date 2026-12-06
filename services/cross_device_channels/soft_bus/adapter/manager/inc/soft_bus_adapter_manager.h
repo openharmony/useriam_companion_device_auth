@@ -18,6 +18,7 @@
 
 #include <memory>
 
+#include "cda_singleton.h"
 #include "device_manager_adapter.h"
 #include "nocopyable.h"
 
@@ -28,10 +29,10 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class SoftBusAdapterManager : public NoCopyable {
-public:
-    static SoftBusAdapterManager &GetInstance();
+class SoftBusAdapterManager : public CdaSingleton<SoftBusAdapterManager> {
+    DECLARE_CDA_SINGLETON(SoftBusAdapterManager);
 
+public:
     IDeviceManagerAdapter &GetDeviceManagerAdapter();
     void SetDeviceManagerAdapter(std::shared_ptr<IDeviceManagerAdapter> adapter);
 
@@ -46,9 +47,6 @@ public:
 #endif // ENABLE_TEST
 
 private:
-    SoftBusAdapterManager() = default;
-    ~SoftBusAdapterManager() = default;
-
     void AbortIfAdapterUninitialized(const char *adapterName);
 
     std::shared_ptr<IDeviceManagerAdapter> deviceManagerAdapter_;

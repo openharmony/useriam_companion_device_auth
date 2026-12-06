@@ -26,6 +26,7 @@
 #include <utility>
 #include <vector>
 
+#include "cda_singleton.h"
 #include "task_runner.h"
 
 namespace OHOS {
@@ -49,13 +50,10 @@ struct ResidentSyncResult<void> {
     using type = bool; // void callable has no value to carry; success/failure only
 };
 
-class TaskRunnerManager {
+class TaskRunnerManager : public CdaSingleton<TaskRunnerManager> {
+    DECLARE_CDA_SINGLETON(TaskRunnerManager);
+
 public:
-    static TaskRunnerManager &GetInstance();
-
-    TaskRunnerManager();
-    virtual ~TaskRunnerManager() = default;
-
     virtual bool RunningOnDefaultTaskRunner() const;
     void SetRunningOnDefaultTaskRunner(bool value);
     void CheckRunningOnResidentThread(const char *caller);

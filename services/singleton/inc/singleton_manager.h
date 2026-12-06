@@ -18,6 +18,7 @@
 
 #include <memory>
 
+#include "cda_singleton.h"
 #include "nocopyable.h"
 
 #include "companion_manager.h"
@@ -35,47 +36,56 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class SingletonManager : public NoCopyable {
+class SingletonManager : public CdaSingleton<SingletonManager> {
+    DECLARE_CDA_SINGLETON(SingletonManager);
+
 public:
-    static SingletonManager &GetInstance();
+    ICompanionManager &GetCompanionManager();
+    void SetCompanionManager(std::shared_ptr<ICompanionManager> companionManager);
 
-    virtual ~SingletonManager() = default;
+    IHostBindingManager &GetHostBindingManager();
+    void SetHostBindingManager(std::shared_ptr<IHostBindingManager> hostBindingManager);
 
-    virtual ICompanionManager &GetCompanionManager() = 0;
-    virtual void SetCompanionManager(std::shared_ptr<ICompanionManager> companionDeviceManager) = 0;
+    IMiscManager &GetMiscManager();
+    void SetMiscManager(std::shared_ptr<IMiscManager> miscManager);
 
-    virtual IHostBindingManager &GetHostBindingManager() = 0;
-    virtual void SetHostBindingManager(std::shared_ptr<IHostBindingManager> hostBindingManager) = 0;
+    ISecurityAgent &GetSecurityAgent();
+    void SetSecurityAgent(std::shared_ptr<ISecurityAgent> securityAgent);
 
-    virtual IMiscManager &GetMiscManager() = 0;
-    virtual void SetMiscManager(std::shared_ptr<IMiscManager> miscManager) = 0;
+    ICrossDeviceCommManager &GetCrossDeviceCommManager();
+    void SetCrossDeviceCommManager(std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager);
 
-    virtual ISecurityAgent &GetSecurityAgent() = 0;
-    virtual void SetSecurityAgent(std::shared_ptr<ISecurityAgent> securityAgent) = 0;
+    IRequestManager &GetRequestManager();
+    void SetRequestManager(std::shared_ptr<IRequestManager> requestManager);
+    IRequestFactory &GetRequestFactory();
+    void SetRequestFactory(std::shared_ptr<IRequestFactory> requestFactory);
 
-    virtual ICrossDeviceCommManager &GetCrossDeviceCommManager() = 0;
-    virtual void SetCrossDeviceCommManager(std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager) = 0;
+    IncomingMessageHandlerRegistry &GetIncomingMessageHandlerRegistry();
+    void SetIncomingMessageHandlerRegistry(std::shared_ptr<IncomingMessageHandlerRegistry> registry);
 
-    virtual IRequestManager &GetRequestManager() = 0;
-    virtual void SetRequestManager(std::shared_ptr<IRequestManager> requestManager) = 0;
-    virtual IRequestFactory &GetRequestFactory() = 0;
-    virtual void SetRequestFactory(std::shared_ptr<IRequestFactory> requestFactory) = 0;
+    IExecutorFactory &GetExecutorFactory();
+    void SetExecutorFactory(std::shared_ptr<IExecutorFactory> executorFactory);
 
-    virtual IncomingMessageHandlerRegistry &GetIncomingMessageHandlerRegistry() = 0;
-    virtual void SetIncomingMessageHandlerRegistry(std::shared_ptr<IncomingMessageHandlerRegistry> registry) = 0;
-
-    virtual IExecutorFactory &GetExecutorFactory() = 0;
-    virtual void SetExecutorFactory(std::shared_ptr<IExecutorFactory> executorFactory) = 0;
-
-    virtual IEventBus &GetEventBus() = 0;
-    virtual void SetEventBus(std::shared_ptr<IEventBus> eventBus) = 0;
+    IEventBus &GetEventBus();
+    void SetEventBus(std::shared_ptr<IEventBus> eventBus);
 
 #ifdef ENABLE_TEST
-    virtual void Reset() = 0;
+    void Reset();
 #endif
 
-protected:
-    SingletonManager() = default;
+private:
+    void AbortIfSingletonUninitialized();
+
+    std::shared_ptr<ICompanionManager> companionManager_;
+    std::shared_ptr<IHostBindingManager> hostBindingManager_;
+    std::shared_ptr<IMiscManager> miscManager_;
+    std::shared_ptr<ISecurityAgent> securityAgent_;
+    std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager_;
+    std::shared_ptr<IRequestManager> requestManager_;
+    std::shared_ptr<IRequestFactory> requestFactory_;
+    std::shared_ptr<IncomingMessageHandlerRegistry> incomingMessageHandlerRegistry_;
+    std::shared_ptr<IExecutorFactory> executorFactory_;
+    std::shared_ptr<IEventBus> eventBus_;
 };
 
 inline ICompanionManager &GetCompanionManager()
