@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-#include "singleton.h"
+#include "cda_singleton.h"
 #include "subscription.h"
 
 #ifndef ENABLE_TEST
@@ -32,11 +32,11 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class RelativeTimer final : public Singleton<RelativeTimer> {
+class RelativeTimer final : public CdaSingleton<RelativeTimer> {
+    DECLARE_CDA_SINGLETON(RelativeTimer);
+
 public:
     using TimerCallback = std::function<void()>;
-    RelativeTimer();
-    ~RelativeTimer() override;
     std::unique_ptr<Subscription> Register(TimerCallback &&callback, uint32_t ms);
     std::unique_ptr<Subscription> RegisterPeriodic(TimerCallback &&callback, uint32_t ms);
     void PostTask(TimerCallback &&callback, uint32_t ms);

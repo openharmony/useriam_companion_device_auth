@@ -27,11 +27,9 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-SoftBusAdapterManager &SoftBusAdapterManager::GetInstance()
-{
-    static SoftBusAdapterManager instance;
-    return instance;
-}
+SoftBusAdapterManager::SoftBusAdapterManager() = default;
+
+SoftBusAdapterManager::~SoftBusAdapterManager() = default;
 
 IDeviceManagerAdapter &SoftBusAdapterManager::GetDeviceManagerAdapter()
 {

@@ -28,55 +28,13 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
-namespace {
 
-class SingletonManagerImpl final : public SingletonManager {
-public:
-    ~SingletonManagerImpl() override = default;
+SingletonManager::SingletonManager() = default;
 
-    ICompanionManager &GetCompanionManager() override;
-    void SetCompanionManager(std::shared_ptr<ICompanionManager> companionManager) override;
-    IHostBindingManager &GetHostBindingManager() override;
-    void SetHostBindingManager(std::shared_ptr<IHostBindingManager> hostBindingManager) override;
-    IMiscManager &GetMiscManager() override;
-    void SetMiscManager(std::shared_ptr<IMiscManager> miscManager) override;
-    ISecurityAgent &GetSecurityAgent() override;
-    void SetSecurityAgent(std::shared_ptr<ISecurityAgent> securityAgent) override;
-    ICrossDeviceCommManager &GetCrossDeviceCommManager() override;
-    void SetCrossDeviceCommManager(std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager) override;
-    IRequestManager &GetRequestManager() override;
-    void SetRequestManager(std::shared_ptr<IRequestManager> requestManager) override;
-    IRequestFactory &GetRequestFactory() override;
-    void SetRequestFactory(std::shared_ptr<IRequestFactory> requestFactory) override;
-    IncomingMessageHandlerRegistry &GetIncomingMessageHandlerRegistry() override;
-    void SetIncomingMessageHandlerRegistry(std::shared_ptr<IncomingMessageHandlerRegistry> registry) override;
-    IExecutorFactory &GetExecutorFactory() override;
-    void SetExecutorFactory(std::shared_ptr<IExecutorFactory> executorFactory) override;
-
-    IEventBus &GetEventBus() override;
-    void SetEventBus(std::shared_ptr<IEventBus> eventBus) override;
+SingletonManager::~SingletonManager() = default;
 
 #ifdef ENABLE_TEST
-    virtual void Reset() override;
-#endif // ENABLE_TEST
-
-private:
-    void AbortIfSingletonUninitialized();
-
-    std::shared_ptr<ICompanionManager> companionManager_;
-    std::shared_ptr<IHostBindingManager> hostBindingManager_;
-    std::shared_ptr<IMiscManager> miscManager_;
-    std::shared_ptr<ISecurityAgent> securityAgent_;
-    std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager_;
-    std::shared_ptr<IRequestManager> requestManager_;
-    std::shared_ptr<IRequestFactory> requestFactory_;
-    std::shared_ptr<IncomingMessageHandlerRegistry> incomingMessageHandlerRegistry_;
-    std::shared_ptr<IExecutorFactory> executorFactory_;
-    std::shared_ptr<IEventBus> eventBus_;
-};
-
-#ifdef ENABLE_TEST
-void SingletonManagerImpl::Reset()
+void SingletonManager::Reset()
 {
     if (requestManager_ != nullptr) {
         requestManager_->CancelAll();
@@ -94,7 +52,7 @@ void SingletonManagerImpl::Reset()
 }
 #endif // ENABLE_TEST
 
-ICompanionManager &SingletonManagerImpl::GetCompanionManager()
+ICompanionManager &SingletonManager::GetCompanionManager()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (companionManager_ == nullptr) {
@@ -104,7 +62,7 @@ ICompanionManager &SingletonManagerImpl::GetCompanionManager()
     return *companionManager_;
 }
 
-void SingletonManagerImpl::SetCompanionManager(std::shared_ptr<ICompanionManager> companionManager)
+void SingletonManager::SetCompanionManager(std::shared_ptr<ICompanionManager> companionManager)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(companionManager != nullptr);
@@ -115,7 +73,7 @@ void SingletonManagerImpl::SetCompanionManager(std::shared_ptr<ICompanionManager
     companionManager_ = companionManager;
 }
 
-IHostBindingManager &SingletonManagerImpl::GetHostBindingManager()
+IHostBindingManager &SingletonManager::GetHostBindingManager()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (hostBindingManager_ == nullptr) {
@@ -125,7 +83,7 @@ IHostBindingManager &SingletonManagerImpl::GetHostBindingManager()
     return *hostBindingManager_;
 }
 
-void SingletonManagerImpl::SetHostBindingManager(std::shared_ptr<IHostBindingManager> hostBindingManager)
+void SingletonManager::SetHostBindingManager(std::shared_ptr<IHostBindingManager> hostBindingManager)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(hostBindingManager != nullptr);
@@ -136,7 +94,7 @@ void SingletonManagerImpl::SetHostBindingManager(std::shared_ptr<IHostBindingMan
     hostBindingManager_ = hostBindingManager;
 }
 
-IMiscManager &SingletonManagerImpl::GetMiscManager()
+IMiscManager &SingletonManager::GetMiscManager()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (miscManager_ == nullptr) {
@@ -146,7 +104,7 @@ IMiscManager &SingletonManagerImpl::GetMiscManager()
     return *miscManager_;
 }
 
-void SingletonManagerImpl::SetMiscManager(std::shared_ptr<IMiscManager> miscManager)
+void SingletonManager::SetMiscManager(std::shared_ptr<IMiscManager> miscManager)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(miscManager != nullptr);
@@ -157,7 +115,7 @@ void SingletonManagerImpl::SetMiscManager(std::shared_ptr<IMiscManager> miscMana
     miscManager_ = miscManager;
 }
 
-ISecurityAgent &SingletonManagerImpl::GetSecurityAgent()
+ISecurityAgent &SingletonManager::GetSecurityAgent()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (securityAgent_ == nullptr) {
@@ -167,7 +125,7 @@ ISecurityAgent &SingletonManagerImpl::GetSecurityAgent()
     return *securityAgent_;
 }
 
-void SingletonManagerImpl::SetSecurityAgent(std::shared_ptr<ISecurityAgent> securityAgent)
+void SingletonManager::SetSecurityAgent(std::shared_ptr<ISecurityAgent> securityAgent)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(securityAgent != nullptr);
@@ -178,7 +136,7 @@ void SingletonManagerImpl::SetSecurityAgent(std::shared_ptr<ISecurityAgent> secu
     securityAgent_ = securityAgent;
 }
 
-void SingletonManagerImpl::SetCrossDeviceCommManager(std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager)
+void SingletonManager::SetCrossDeviceCommManager(std::shared_ptr<ICrossDeviceCommManager> crossDeviceCommManager)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(crossDeviceCommManager != nullptr);
@@ -189,7 +147,7 @@ void SingletonManagerImpl::SetCrossDeviceCommManager(std::shared_ptr<ICrossDevic
     crossDeviceCommManager_ = crossDeviceCommManager;
 }
 
-ICrossDeviceCommManager &SingletonManagerImpl::GetCrossDeviceCommManager()
+ICrossDeviceCommManager &SingletonManager::GetCrossDeviceCommManager()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (crossDeviceCommManager_ == nullptr) {
@@ -199,7 +157,7 @@ ICrossDeviceCommManager &SingletonManagerImpl::GetCrossDeviceCommManager()
     return *crossDeviceCommManager_;
 }
 
-IRequestManager &SingletonManagerImpl::GetRequestManager()
+IRequestManager &SingletonManager::GetRequestManager()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (requestManager_ == nullptr) {
@@ -209,7 +167,7 @@ IRequestManager &SingletonManagerImpl::GetRequestManager()
     return *requestManager_;
 }
 
-void SingletonManagerImpl::SetRequestManager(std::shared_ptr<IRequestManager> requestManager)
+void SingletonManager::SetRequestManager(std::shared_ptr<IRequestManager> requestManager)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(requestManager != nullptr);
@@ -220,7 +178,7 @@ void SingletonManagerImpl::SetRequestManager(std::shared_ptr<IRequestManager> re
     requestManager_ = requestManager;
 }
 
-IRequestFactory &SingletonManagerImpl::GetRequestFactory()
+IRequestFactory &SingletonManager::GetRequestFactory()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (requestFactory_ == nullptr) {
@@ -230,7 +188,7 @@ IRequestFactory &SingletonManagerImpl::GetRequestFactory()
     return *requestFactory_;
 }
 
-void SingletonManagerImpl::SetRequestFactory(std::shared_ptr<IRequestFactory> requestFactory)
+void SingletonManager::SetRequestFactory(std::shared_ptr<IRequestFactory> requestFactory)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(requestFactory != nullptr);
@@ -241,7 +199,7 @@ void SingletonManagerImpl::SetRequestFactory(std::shared_ptr<IRequestFactory> re
     requestFactory_ = requestFactory;
 }
 
-IncomingMessageHandlerRegistry &SingletonManagerImpl::GetIncomingMessageHandlerRegistry()
+IncomingMessageHandlerRegistry &SingletonManager::GetIncomingMessageHandlerRegistry()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (incomingMessageHandlerRegistry_ == nullptr) {
@@ -251,7 +209,7 @@ IncomingMessageHandlerRegistry &SingletonManagerImpl::GetIncomingMessageHandlerR
     return *incomingMessageHandlerRegistry_;
 }
 
-void SingletonManagerImpl::SetIncomingMessageHandlerRegistry(std::shared_ptr<IncomingMessageHandlerRegistry> registry)
+void SingletonManager::SetIncomingMessageHandlerRegistry(std::shared_ptr<IncomingMessageHandlerRegistry> registry)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(registry != nullptr);
@@ -262,7 +220,7 @@ void SingletonManagerImpl::SetIncomingMessageHandlerRegistry(std::shared_ptr<Inc
     incomingMessageHandlerRegistry_ = registry;
 }
 
-IExecutorFactory &SingletonManagerImpl::GetExecutorFactory()
+IExecutorFactory &SingletonManager::GetExecutorFactory()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (executorFactory_ == nullptr) {
@@ -272,7 +230,7 @@ IExecutorFactory &SingletonManagerImpl::GetExecutorFactory()
     return *executorFactory_;
 }
 
-void SingletonManagerImpl::SetExecutorFactory(std::shared_ptr<IExecutorFactory> executorFactory)
+void SingletonManager::SetExecutorFactory(std::shared_ptr<IExecutorFactory> executorFactory)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(executorFactory != nullptr);
@@ -283,7 +241,7 @@ void SingletonManagerImpl::SetExecutorFactory(std::shared_ptr<IExecutorFactory> 
     executorFactory_ = executorFactory;
 }
 
-IEventBus &SingletonManagerImpl::GetEventBus()
+IEventBus &SingletonManager::GetEventBus()
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     if (eventBus_ == nullptr) {
@@ -293,7 +251,7 @@ IEventBus &SingletonManagerImpl::GetEventBus()
     return *eventBus_;
 }
 
-void SingletonManagerImpl::SetEventBus(std::shared_ptr<IEventBus> eventBus)
+void SingletonManager::SetEventBus(std::shared_ptr<IEventBus> eventBus)
 {
     CHECK_RUNNING_ON_RESIDENT_THREAD();
     ENSURE_OR_RETURN(eventBus != nullptr);
@@ -304,17 +262,10 @@ void SingletonManagerImpl::SetEventBus(std::shared_ptr<IEventBus> eventBus)
     eventBus_ = eventBus;
 }
 
-void SingletonManagerImpl::AbortIfSingletonUninitialized()
+void SingletonManager::AbortIfSingletonUninitialized()
 {
     IAM_LOGE("singleton is not initialized, abort");
     std::abort();
-}
-} // namespace
-
-SingletonManager &SingletonManager::GetInstance()
-{
-    static SingletonManagerImpl instance;
-    return instance;
 }
 
 } // namespace CompanionDeviceAuth
