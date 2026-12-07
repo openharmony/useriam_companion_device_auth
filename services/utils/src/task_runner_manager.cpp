@@ -53,7 +53,11 @@ unsigned int ToXCollieFlag(TaskBlockPolicy policy)
 }
 } // namespace
 
-TaskRunnerManager::~TaskRunnerManager() = default;
+TaskRunnerManager &TaskRunnerManager::GetInstance()
+{
+    static TaskRunnerManager instance;
+    return instance;
+}
 
 bool TaskRunnerManager::RunningOnDefaultTaskRunner() const
 {

@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-#include "cda_singleton.h"
+#include "nocopyable.h"
 #include "subscription.h"
 
 #ifndef ENABLE_TEST
@@ -32,8 +32,13 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class RelativeTimer final : public CdaSingleton<RelativeTimer> {
-    DECLARE_CDA_SINGLETON(RelativeTimer);
+class RelativeTimer final : public NoCopyable {
+public:
+    static RelativeTimer &GetInstance();
+
+private:
+    RelativeTimer();
+    ~RelativeTimer();
 
 public:
     using TimerCallback = std::function<void()>;

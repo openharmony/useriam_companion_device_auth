@@ -46,9 +46,11 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-AdapterManager::AdapterManager() = default;
-
-AdapterManager::~AdapterManager() = default;
+AdapterManager &AdapterManager::GetInstance()
+{
+    static AdapterManager instance;
+    return instance;
+}
 
 IUserAuthAdapter &AdapterManager::GetUserAuthAdapter()
 {

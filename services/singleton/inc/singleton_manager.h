@@ -18,7 +18,6 @@
 
 #include <memory>
 
-#include "cda_singleton.h"
 #include "nocopyable.h"
 
 #include "companion_manager.h"
@@ -36,8 +35,13 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class SingletonManager : public CdaSingleton<SingletonManager> {
-    DECLARE_CDA_SINGLETON(SingletonManager);
+class SingletonManager : public NoCopyable {
+public:
+    static SingletonManager &GetInstance();
+
+private:
+    SingletonManager() = default;
+    ~SingletonManager() = default;
 
 public:
     ICompanionManager &GetCompanionManager();

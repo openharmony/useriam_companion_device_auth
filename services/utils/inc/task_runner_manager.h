@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-#include "cda_singleton.h"
+#include "nocopyable.h"
 #include "task_runner.h"
 
 namespace OHOS {
@@ -50,8 +50,13 @@ struct ResidentSyncResult<void> {
     using type = bool; // void callable has no value to carry; success/failure only
 };
 
-class TaskRunnerManager : public CdaSingleton<TaskRunnerManager> {
-    DECLARE_CDA_SINGLETON(TaskRunnerManager);
+class TaskRunnerManager : public NoCopyable {
+public:
+    static TaskRunnerManager &GetInstance();
+
+private:
+    TaskRunnerManager();
+    ~TaskRunnerManager() = default;
 
 public:
     virtual bool RunningOnDefaultTaskRunner() const;
