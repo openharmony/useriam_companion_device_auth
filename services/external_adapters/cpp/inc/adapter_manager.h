@@ -18,7 +18,6 @@
 
 #include <memory>
 
-#include "cda_singleton.h"
 #include "nocopyable.h"
 
 // External adapters
@@ -40,8 +39,13 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-class AdapterManager : public CdaSingleton<AdapterManager> {
-    DECLARE_CDA_SINGLETON(AdapterManager);
+class AdapterManager : public NoCopyable {
+public:
+    static AdapterManager &GetInstance();
+
+private:
+    AdapterManager() = default;
+    ~AdapterManager() = default;
 
 public:
     IUserAuthAdapter &GetUserAuthAdapter();

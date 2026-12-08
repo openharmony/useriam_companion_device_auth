@@ -61,6 +61,12 @@ bool TryFireTask(uint64_t now, uint64_t taskId, TimerEntry &entry)
 }
 } // namespace
 
+RelativeTimer &RelativeTimer::GetInstance()
+{
+    static RelativeTimer instance;
+    return instance;
+}
+
 RelativeTimer::RelativeTimer()
 {
 }

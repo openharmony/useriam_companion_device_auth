@@ -30,6 +30,12 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
+RelativeTimer &RelativeTimer::GetInstance()
+{
+    static RelativeTimer instance;
+    return instance;
+}
+
 RelativeTimer::RelativeTimer() : timer_("companion_device_auth_relative_timer")
 {
     timer_.Setup();

@@ -29,9 +29,11 @@ namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 
-SingletonManager::SingletonManager() = default;
-
-SingletonManager::~SingletonManager() = default;
+SingletonManager &SingletonManager::GetInstance()
+{
+    static SingletonManager instance;
+    return instance;
+}
 
 #ifdef ENABLE_TEST
 void SingletonManager::Reset()
