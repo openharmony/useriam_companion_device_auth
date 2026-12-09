@@ -21,7 +21,7 @@ use crate::entry::companion_device_auth_ffi::HostBeginTokenAuthInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
 use crate::request::jobs::common_message::SecCommonRequest;
-use crate::request::token_auth::token_auth_message::{FwkAuthReply, FwkAuthRequest, SecAuthReply};
+use crate::request::token_auth::token_auth_message::{FwkAuthReply, FwkTokenAuthRequest, SecAuthReply};
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
 use crate::traits::log_trace::RustFileId;
@@ -32,7 +32,7 @@ use crate::{log_e, log_i, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::HostTokenAuth as u16;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct AuthParam {
+pub struct TokenAuthParam {
     pub request_id: i32,
     pub schedule_id: u64,
     pub template_id: u64,
@@ -41,7 +41,7 @@ pub struct AuthParam {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostTokenAuthRequest {
-    pub auth_param: AuthParam,
+    pub auth_param: TokenAuthParam,
     pub host_challenge: u64,
     pub atl: AuthTrustLevel,
     pub acl: AuthCapabilityLevel,
@@ -68,7 +68,7 @@ impl HostTokenAuthRequest {
         })?;
 
         Ok(HostTokenAuthRequest {
-            auth_param: AuthParam {
+            auth_param: TokenAuthParam {
                 request_id: input.request_id,
                 schedule_id: input.schedule_id,
                 template_id: input.template_id,
@@ -85,7 +85,7 @@ impl HostTokenAuthRequest {
     }
 
     fn decode_fwk_token_auth_request(&mut self, fwk_message: &[u8]) -> Result<(), ErrorCode> {
-        let output = FwkAuthRequest::decode(fwk_message)?;
+        let output = FwkTokenAuthRequest::decode(fwk_message)?;
         if self.auth_param.schedule_id != output.schedule_id {
             log_e!("scheduleId check fail");
             return Err(ErrorCode::GeneralError);

@@ -18,7 +18,7 @@ const FILE_ID: u16 = TestFileId::TokenAuthMessageTest as u16;
 
 use crate::common::constants::*;
 use crate::log_i;
-use crate::request::token_auth::token_auth_message::{FwkAuthReply, FwkAuthRequest, SecAuthReply};
+use crate::request::token_auth::token_auth_message::{FwkAuthReply, FwkTokenAuthRequest, SecAuthReply};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;
@@ -53,7 +53,7 @@ fn fwk_auth_request_decode_test_invalid_message() {
     mock_set_misc_manager();
 
     let invalid_message = vec![1, 2, 3];
-    let result = FwkAuthRequest::decode(&invalid_message);
+    let result = FwkTokenAuthRequest::decode(&invalid_message);
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -71,7 +71,7 @@ fn fwk_auth_request_decode_test_missing_schedule_id() {
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
-    let result = FwkAuthRequest::decode(&fwk_message);
+    let result = FwkTokenAuthRequest::decode(&fwk_message);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -89,7 +89,7 @@ fn fwk_auth_request_decode_test_missing_template_id_list() {
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
-    let result = FwkAuthRequest::decode(&fwk_message);
+    let result = FwkTokenAuthRequest::decode(&fwk_message);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -108,7 +108,7 @@ fn fwk_auth_request_decode_test_missing_atl() {
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
-    let result = FwkAuthRequest::decode(&fwk_message);
+    let result = FwkTokenAuthRequest::decode(&fwk_message);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 

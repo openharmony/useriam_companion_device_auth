@@ -13,17 +13,12 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{
-    ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, SECURE_RANDOM_MAX_ATTEMPTS,
-};
+use crate::common::constants::{ErrorCode, ExecutorSecurityLevel, ProcessorInfo, ProcessorType, TrackAbilityLevel, MAX_PROCESSOR_NUM, SECURE_RANDOM_MAX_ATTEMPTS};
 use crate::common::secret::{SecretBox32, SecretVec};
 use crate::jobs::binding_signature_crypto;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManager, CompanionDeviceFilter};
 use crate::traits::crypto_engine::CryptoEngineRegistry;
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceCapability, CompanionDeviceSk,
-    CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceSk, CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey};
 use crate::traits::log_trace::RustFileId;
 use crate::traits::storage_io::StorageIoRegistry;
 use crate::utils::parcel::Parcel;
@@ -37,7 +32,7 @@ pub(crate) const FILE_ID: u16 = RustFileId::DefaultCompanionDeviceDbManager as u
 pub const CURRENT_VERSION: i32 = 0;
 pub const COMPANION_DEVICE_DB: &str = "companion_device_db";
 pub const COMPANION_DEVICE_PROFILE: &str = "companion_device_profile";
-pub const COMPANION_DEVICE_CAPABILITY: &str = "companion_device_capability";
+pub const COMPANION_DEVICE_PROCESSOR_INFO: &str = "companion_device_processor_info";
 pub const COMPANION_DEVICE_SK: &str = "companion_device_sk";
 pub const COMPANION_DEVICE_SIGN_PRI_KEY: &str = "companion_device_sign_pri_key";
 
@@ -252,29 +247,29 @@ impl DefaultCompanionDeviceDbManager {
         })
     }
 
-    fn serialize_device_capability_info(capability_infos: &[CompanionDeviceCapability], parcel: &mut Parcel) {
+    fn serialize_device_processor_info(processor_infos: &[ProcessorInfo], parcel: &mut Parcel) {
         parcel.write_i32(CURRENT_VERSION);
-        parcel.write_u32(capability_infos.len() as u32);
-        for capability_info in capability_infos {
-            parcel.write_i32(capability_info.processor_type as i32);
-            parcel.write_i32(capability_info.esl as i32);
-            parcel.write_i32(capability_info.track_ability_level as i32);
+        parcel.write_u32(processor_infos.len() as u32);
+        for processor_info in processor_infos {
+            parcel.write_i32(processor_info.processor_type as i32);
+            parcel.write_i32(processor_info.esl as i32);
+            parcel.write_i32(processor_info.track_ability_level as i32);
         }
     }
 
-    fn deserialize_device_capability_info(parcel: &mut Parcel) -> Result<Vec<CompanionDeviceCapability>, ErrorCode> {
+    fn deserialize_device_processor_info(parcel: &mut Parcel) -> Result<Vec<ProcessorInfo>, ErrorCode> {
         let version = parcel.read_i32().map_err(|e| p!(e))?;
         if version > CURRENT_VERSION {
             log_e!("db_version is error, db_version:{}, current_version:{}", version, CURRENT_VERSION);
             return Err(ErrorCode::GeneralError);
         }
         let count = parcel.read_u32().map_err(|e| p!(e))? as usize;
-        if count > MAX_DEVICE_NUM {
-            log_e!("count is error, count:{}", count);
+        if count > MAX_PROCESSOR_NUM {
+            log_e!("capability processor count is error, count:{}", count);
             return Err(ErrorCode::GeneralError);
         }
 
-        let mut capability_infos: Vec<CompanionDeviceCapability> = Vec::with_capacity(count);
+        let mut processor_infos: Vec<ProcessorInfo> = Vec::with_capacity(count);
         for _ in 0..count {
             let device_type_value = parcel.read_i32().map_err(|e| p!(e))?;
             let esl_value = parcel.read_i32().map_err(|e| p!(e))?;
@@ -282,12 +277,12 @@ impl DefaultCompanionDeviceDbManager {
             let device_type = ProcessorType::try_from(device_type_value).map_err(|e| p!(e))?;
             let track_ability_level = TrackAbilityLevel::try_from(track_ability_level_value).map_err(|e| p!(e))?;
             let esl = ExecutorSecurityLevel::try_from(esl_value).map_err(|e| p!(e))?;
-            let capability_info = CompanionDeviceCapability { processor_type: device_type, esl, track_ability_level };
+            let processor_info = ProcessorInfo { processor_type: device_type, esl, track_ability_level };
 
-            capability_infos.push(capability_info);
+            processor_infos.push(processor_info);
         }
 
-        Ok(capability_infos)
+        Ok(processor_infos)
     }
 
     fn serialize_device_sk(sk_infos: &[CompanionDeviceSk], parcel: &mut Parcel) {
@@ -311,8 +306,8 @@ impl DefaultCompanionDeviceDbManager {
         }
 
         let count = parcel.read_u32().map_err(|e| p!(e))? as usize;
-        if count > MAX_DEVICE_NUM {
-            log_e!("count is error, count:{}", count);
+        if count > MAX_PROCESSOR_NUM {
+            log_e!("sk processor count is error, count:{}", count);
             return Err(ErrorCode::GeneralError);
         }
         let mut sk_infos: Vec<CompanionDeviceSk> = Vec::with_capacity(count);
@@ -346,12 +341,12 @@ impl DefaultCompanionDeviceDbManager {
         &self,
         template_id: u64,
         base_info: &CompanionDeviceProfile,
-        capability_info: &[CompanionDeviceCapability],
+        processor_info: &[ProcessorInfo],
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
         self.write_device_profile(template_id, base_info)?;
-        self.write_device_capability_info(template_id, capability_info)?;
+        self.write_device_processor_info(template_id, processor_info)?;
         self.write_device_sk(template_id, sk_info)?;
         if let Some(binding_signature_key) = binding_signature_key {
             self.write_device_binding_signature_key(template_id, binding_signature_key)?;
@@ -361,7 +356,7 @@ impl DefaultCompanionDeviceDbManager {
 
     fn remove_device_extra_file(&self, template_id: u64) {
         let _ = self.delete_device_profile(template_id);
-        let _ = self.delete_device_capability_info(template_id);
+        let _ = self.delete_device_processor_info(template_id);
         let _ = self.delete_device_sk(template_id);
         let _ = self.delete_device_binding_signature_key(template_id);
     }
@@ -391,13 +386,22 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         &mut self,
         device_info: &CompanionDevice,
         base_info: &CompanionDeviceProfile,
-        capability_info: &[CompanionDeviceCapability],
+        processor_info: &[ProcessorInfo],
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
         log_i!("add_device start");
         if device_info.device_key.device_id.is_empty() {
             log_e!("Invalid device ID");
+            return Err(ErrorCode::BadParam);
+        }
+
+        if processor_info.len() > MAX_PROCESSOR_NUM || sk_info.len() > MAX_PROCESSOR_NUM {
+            log_e!(
+                "processor num exceeds limit, capability:{}, sk:{}",
+                processor_info.len(),
+                sk_info.len()
+            );
             return Err(ErrorCode::BadParam);
         }
 
@@ -412,7 +416,7 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         }
 
         if let Err(err) =
-            self.write_device_extra_file(device_info.template_id, base_info, capability_info, sk_info, binding_signature_key)
+            self.write_device_extra_file(device_info.template_id, base_info, processor_info, sk_info, binding_signature_key)
         {
             log_e!("write device extra file fail:{:?}", err);
             self.remove_device_extra_file(device_info.template_id);
@@ -622,35 +626,35 @@ impl CompanionDeviceDbManager for DefaultCompanionDeviceDbManager {
         Ok(())
     }
 
-    fn read_device_capability_info(&self, template_id: u64) -> Result<Vec<CompanionDeviceCapability>, ErrorCode> {
-        log_i!("read_device_capability_info start, template_id:{:04x}", template_id as u16);
-        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_CAPABILITY);
-        let capability_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
-        if capability_info_data.is_empty() {
+    fn read_device_processor_info(&self, template_id: u64) -> Result<Vec<ProcessorInfo>, ErrorCode> {
+        log_i!("read_device_processor_info start, template_id:{:04x}", template_id as u16);
+        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_PROCESSOR_INFO);
+        let processor_info_data: Vec<u8> = StorageIoRegistry::get().read(&filename).map_err(|e| p!(e))?;
+        if processor_info_data.is_empty() {
             log_i!("device capability info is empty");
             return Ok(Vec::new());
         }
 
-        let mut parcel = Parcel::from(capability_info_data);
-        Self::deserialize_device_capability_info(&mut parcel)
+        let mut parcel = Parcel::from(processor_info_data);
+        Self::deserialize_device_processor_info(&mut parcel)
     }
 
-    fn write_device_capability_info(
+    fn write_device_processor_info(
         &self,
         template_id: u64,
-        capability_info: &[CompanionDeviceCapability],
+        processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode> {
-        log_i!("write_device_capability_info start, template_id:{:04x}", template_id as u16);
-        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_CAPABILITY);
+        log_i!("write_device_processor_info start, template_id:{:04x}", template_id as u16);
+        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_PROCESSOR_INFO);
         let mut parcel = Parcel::new();
-        Self::serialize_device_capability_info(capability_info, &mut parcel);
+        Self::serialize_device_processor_info(processor_info, &mut parcel);
         StorageIoRegistry::get().write(&filename, parcel.as_slice()).map_err(|e| p!(e))?;
         Ok(())
     }
 
-    fn delete_device_capability_info(&self, template_id: u64) -> Result<(), ErrorCode> {
-        log_i!("delete_device_capability_info start, template_id:{:04x}", template_id as u16);
-        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_CAPABILITY);
+    fn delete_device_processor_info(&self, template_id: u64) -> Result<(), ErrorCode> {
+        log_i!("delete_device_processor_info start, template_id:{:04x}", template_id as u16);
+        let filename = format!("{:x}_{}", template_id, COMPANION_DEVICE_PROCESSOR_INFO);
         StorageIoRegistry::get().delete(&filename).map_err(|e| p!(e))?;
         Ok(())
     }

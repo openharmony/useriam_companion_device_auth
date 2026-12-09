@@ -13,9 +13,7 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{
-    AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, is_valid_device_id_type,
-};
+use crate::common::constants::{AuthTrustLevel, ErrorCode, is_valid_device_id_type, ProcessorType};
 use crate::common::secret::{SecretBox32, SecretVec};
 use crate::entry::companion_device_auth_ffi::DeviceKeyFfi;
 use crate::log_e;
@@ -126,13 +124,6 @@ pub struct CompanionDeviceProfile {
     pub supported_business_ids: Vec<i32>,
     pub device_sub_profile_name: String,
     pub icon_file_name: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct CompanionDeviceCapability {
-    pub processor_type: ProcessorType,
-    pub esl: ExecutorSecurityLevel,
-    pub track_ability_level: TrackAbilityLevel,
 }
 
 #[derive(Clone)]

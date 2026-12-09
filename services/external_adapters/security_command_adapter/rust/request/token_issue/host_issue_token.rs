@@ -71,10 +71,10 @@ impl HostDeviceIssueTokenRequest {
     fn encode_sec_token_pre_issue_request(&mut self) -> Result<Vec<u8>, ErrorCode> {
         let pre_issue_request = Box::new(SecPreIssueRequest { salt: self.salt });
         let mut output = Vec::new();
-        let capability_infos = CompanionDeviceDbManagerRegistry::get_mut()
-            .read_device_capability_info(self.token_issue_param.template_id)?;
-        for capability_info in capability_infos {
-            output.extend(pre_issue_request.encode(capability_info.processor_type)?);
+        let processor_infos = CompanionDeviceDbManagerRegistry::get_mut()
+            .read_device_processor_info(self.token_issue_param.template_id)?;
+        for processor_info in processor_infos {
+            output.extend(pre_issue_request.encode(processor_info.processor_type)?);
         }
         Ok(output)
     }
@@ -90,13 +90,13 @@ impl HostDeviceIssueTokenRequest {
     }
 
     fn decode_sec_pre_issue_reply(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
-        let capability_infos = CompanionDeviceDbManagerRegistry::get_mut()
-            .read_device_capability_info(self.token_issue_param.template_id)?;
-        for capability_info in capability_infos {
-            if let Err(e) = self.decode_sec_pre_issue_reply_message(capability_info.processor_type, sec_message) {
+        let processor_infos = CompanionDeviceDbManagerRegistry::get_mut()
+            .read_device_processor_info(self.token_issue_param.template_id)?;
+        for processor_info in processor_infos {
+            if let Err(e) = self.decode_sec_pre_issue_reply_message(processor_info.processor_type, sec_message) {
                 log_e!(
                     "parse pre issue token reply message fail: processor_type: {:?}, result: {:?}",
-                    capability_info.processor_type,
+                    processor_info.processor_type,
                     e
                 );
                 return Err(ErrorCode::GeneralError);

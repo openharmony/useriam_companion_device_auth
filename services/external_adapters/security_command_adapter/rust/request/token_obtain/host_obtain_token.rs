@@ -74,10 +74,10 @@ impl HostDeviceObtainTokenRequest {
         let mut output = Vec::new();
         let obtain_token_request =
             Box::new(SecPreObtainTokenRequest { salt: self.salt, challenge: self.host_challenge });
-        let capability_infos =
-            CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(self.obtain_param.template_id)?;
-        for capability_info in capability_infos {
-            output.extend(obtain_token_request.encode(capability_info.processor_type)?);
+        let processor_infos =
+            CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(self.obtain_param.template_id)?;
+        for processor_info in processor_infos {
+            output.extend(obtain_token_request.encode(processor_info.processor_type)?);
         }
 
         if output.is_empty() {
@@ -126,13 +126,13 @@ impl HostDeviceObtainTokenRequest {
 
     fn decode_sec_token_obtain_request(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
         companion_device_db_helper::check_device_capability(self.obtain_param.template_id, Capability::ObtainToken)?;
-        let capability_infos =
-            CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(self.obtain_param.template_id)?;
-        for capability_info in capability_infos {
-            if let Err(e) = self.decode_sec_token_obtain_request_message(capability_info.processor_type, sec_message) {
+        let processor_infos =
+            CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(self.obtain_param.template_id)?;
+        for processor_info in processor_infos {
+            if let Err(e) = self.decode_sec_token_obtain_request_message(processor_info.processor_type, sec_message) {
                 log_e!(
                     "parse obtain token reply message fail: processor_type: {:?}, result: {:?}",
-                    capability_info.processor_type,
+                    processor_info.processor_type,
                     e
                 );
                 return Err(ErrorCode::GeneralError);

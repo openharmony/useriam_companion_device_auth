@@ -874,10 +874,10 @@ pub struct MockCompanionDeviceDbManager {
     read_device_profile: Expectation0<Result<crate::traits::db_manager::CompanionDeviceProfile, ErrorCode>>,
     write_device_profile: Expectation0<Result<(), ErrorCode>>,
     delete_device_profile: Expectation0<Result<(), ErrorCode>>,
-    read_device_capability_info:
-        Expectation0<Result<Vec<crate::traits::db_manager::CompanionDeviceCapability>, ErrorCode>>,
-    write_device_capability_info: Expectation0<Result<(), ErrorCode>>,
-    delete_device_capability_info: Expectation0<Result<(), ErrorCode>>,
+    read_device_processor_info:
+        Expectation0<Result<Vec<crate::common::constants::ProcessorInfo>, ErrorCode>>,
+    write_device_processor_info: Expectation0<Result<(), ErrorCode>>,
+    delete_device_processor_info: Expectation0<Result<(), ErrorCode>>,
     read_device_sk: Expectation0<Result<Vec<crate::traits::db_manager::CompanionDeviceSk>, ErrorCode>>,
     write_device_sk: Expectation0<Result<(), ErrorCode>>,
     delete_device_sk: Expectation0<Result<(), ErrorCode>>,
@@ -906,9 +906,9 @@ impl MockCompanionDeviceDbManager {
             read_device_profile: Expectation0::new(),
             write_device_profile: Expectation0::new(),
             delete_device_profile: Expectation0::new(),
-            read_device_capability_info: Expectation0::new(),
-            write_device_capability_info: Expectation0::new(),
-            delete_device_capability_info: Expectation0::new(),
+            read_device_processor_info: Expectation0::new(),
+            write_device_processor_info: Expectation0::new(),
+            delete_device_processor_info: Expectation0::new(),
             read_device_sk: Expectation0::new(),
             write_device_sk: Expectation0::new(),
             delete_device_sk: Expectation0::new(),
@@ -973,16 +973,16 @@ impl MockCompanionDeviceDbManager {
     pub fn expect_delete_device_profile(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
         &mut self.delete_device_profile
     }
-    pub fn expect_read_device_capability_info(
+    pub fn expect_read_device_processor_info(
         &mut self,
-    ) -> &mut Expectation0<Result<Vec<crate::traits::db_manager::CompanionDeviceCapability>, ErrorCode>> {
-        &mut self.read_device_capability_info
+    ) -> &mut Expectation0<Result<Vec<crate::common::constants::ProcessorInfo>, ErrorCode>> {
+        &mut self.read_device_processor_info
     }
-    pub fn expect_write_device_capability_info(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
-        &mut self.write_device_capability_info
+    pub fn expect_write_device_processor_info(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
+        &mut self.write_device_processor_info
     }
-    pub fn expect_delete_device_capability_info(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
-        &mut self.delete_device_capability_info
+    pub fn expect_delete_device_processor_info(&mut self) -> &mut Expectation0<Result<(), ErrorCode>> {
+        &mut self.delete_device_processor_info
     }
     pub fn expect_read_device_sk(
         &mut self,
@@ -1014,7 +1014,7 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
         &mut self,
         device_info: &crate::traits::db_manager::CompanionDevice,
         _base_info: &crate::traits::db_manager::CompanionDeviceProfile,
-        _capability_info: &[crate::traits::db_manager::CompanionDeviceCapability],
+        _processor_info: &[crate::common::constants::ProcessorInfo],
         _sk_info: &[crate::traits::db_manager::CompanionDeviceSk],
         _binding_signature_key: Option<&crate::traits::db_manager::CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
@@ -1082,21 +1082,21 @@ impl crate::traits::companion_device_db_manager::CompanionDeviceDbManager for Mo
     fn delete_device_profile(&self, _template_id: u64) -> Result<(), ErrorCode> {
         self.delete_device_profile.call()
     }
-    fn read_device_capability_info(
+    fn read_device_processor_info(
         &self,
         _template_id: u64,
-    ) -> Result<Vec<crate::traits::db_manager::CompanionDeviceCapability>, ErrorCode> {
-        self.read_device_capability_info.call()
+    ) -> Result<Vec<crate::common::constants::ProcessorInfo>, ErrorCode> {
+        self.read_device_processor_info.call()
     }
-    fn write_device_capability_info(
+    fn write_device_processor_info(
         &self,
         _template_id: u64,
-        _capability_info: &[crate::traits::db_manager::CompanionDeviceCapability],
+        _processor_info: &[crate::common::constants::ProcessorInfo],
     ) -> Result<(), ErrorCode> {
-        self.write_device_capability_info.call()
+        self.write_device_processor_info.call()
     }
-    fn delete_device_capability_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
-        self.delete_device_capability_info.call()
+    fn delete_device_processor_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
+        self.delete_device_processor_info.call()
     }
     fn read_device_sk(
         &self,

@@ -235,13 +235,19 @@ assert_max_size!(CommonOutputFfi);
 
 
 #[repr(C)]
-#[derive(Copy, Clone, Default)]
+#[derive(Copy, Clone)]
 #[cfg_attr(any(test, feature = "test-utils"), derive(Debug, PartialEq))]
 pub struct UserKeyFfi {
     pub user_id: i32,
     pub sub_profile_id: i32,
 }
 assert_max_size!(UserKeyFfi);
+
+impl Default for UserKeyFfi {
+    fn default() -> Self {
+        UserKeyFfi { user_id: -1, sub_profile_id: -1 }
+    }
+}
 
 #[repr(C)]
 #[derive(Copy, Clone, Default)]

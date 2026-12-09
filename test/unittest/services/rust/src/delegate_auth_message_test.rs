@@ -18,7 +18,7 @@ const FILE_ID: u16 = TestFileId::DelegateAuthMessageTest as u16;
 
 use crate::common::constants::*;
 use crate::log_i;
-use crate::request::delegate_auth::delegate_auth_message::{FwkAuthReply, FwkAuthRequest};
+use crate::request::delegate_auth::delegate_auth_message::{FwkAuthReply, FwkDelegateAuthRequest};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::ut_registry_guard;
@@ -52,7 +52,7 @@ fn fwk_auth_request_decode_test_invalid_message() {
     mock_set_misc_manager();
 
     let invalid_message = vec![1, 2, 3];
-    let result = FwkAuthRequest::decode(&invalid_message);
+    let result = FwkDelegateAuthRequest::decode(&invalid_message);
     assert_eq!(result, Err(ErrorCode::ReadParcelError));
 }
 
@@ -70,7 +70,7 @@ fn fwk_auth_request_decode_test_missing_schedule_id() {
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
-    let result = FwkAuthRequest::decode(&fwk_message);
+    let result = FwkDelegateAuthRequest::decode(&fwk_message);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
@@ -88,7 +88,7 @@ fn fwk_auth_request_decode_test_missing_atl() {
     let message_codec = MessageCodec::new(MessageSignParam::Executor);
     let fwk_message = message_codec.serialize_attribute(&attribute).unwrap();
 
-    let result = FwkAuthRequest::decode(&fwk_message);
+    let result = FwkDelegateAuthRequest::decode(&fwk_message);
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 

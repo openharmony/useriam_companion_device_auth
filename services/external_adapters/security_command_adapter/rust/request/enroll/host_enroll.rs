@@ -17,13 +17,7 @@ use crate::common::algorithm::{
     CryptoAlgorithms, SelectedAlgorithms, get_supported_algorithms, intersect_algorithms_in_reference_order,
     select_algorithms_by_priority, validate_selected_algorithms_supported,
 };
-use crate::common::constants::{
-    AuthCapabilityLevel, AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, ProcessorType, SecureProtocolId,
-    TrackAbilityLevel, CHALLENGE_LEN, HKDF_SALT_SIZE,
-    PROTOCOL_VERSION_2, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS, TOKEN_VALID_PERIOD,
-    acl_from_esl, intersect_lists_in_reference_order, max_atl_from_esl, same_elements, validate_capability_list,
-    validate_protocol_list, validate_protocol_id,
-};
+use crate::common::constants::{acl_from_esl, AuthCapabilityLevel, AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, intersect_lists_in_reference_order, max_atl_from_esl, ProcessorInfo, ProcessorType, same_elements, SecureProtocolId, TrackAbilityLevel, validate_capability_list, validate_protocol_id, validate_protocol_list, CHALLENGE_LEN, HKDF_SALT_SIZE, PROTOCOL_VERSION_2, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS, TOKEN_VALID_PERIOD};
 use crate::common::secret::SecretBox32;
 use crate::entry::companion_device_auth_ffi::{
     HostEndAddCompanionOutputFfi, HostGetInitKeyNegotiationInputFfi, SelectedAlgorithmsArrayFfi,
@@ -38,10 +32,7 @@ use crate::request::jobs::common_message::SecIssueToken;
 use crate::request::jobs::token_helper;
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceCapability, CompanionDeviceSk,
-    CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceSk, CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey};
 use crate::traits::log_trace::RustFileId;
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::traits::time_keeper::TimeKeeperRegistry;
@@ -85,13 +76,6 @@ fn build_selected_algorithms_array(
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct DeviceCapability {
-    pub processor_type: ProcessorType,
-    pub esl: ExecutorSecurityLevel,
-    pub track_ability_level: TrackAbilityLevel,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct EnrollParam {
     pub schedule_id: u64,
     pub host_device_key: DeviceKey,
@@ -105,7 +89,7 @@ pub struct HostDeviceEnrollRequest {
     pub secure_protocol_id: u16,
     pub enroll_param: EnrollParam,
     pub key_negotial_param: Vec<KeyNegotialParam>,
-    pub device_capability: Vec<DeviceCapability>,
+    pub processor_info: Vec<ProcessorInfo>,
     pub token_infos: Vec<DeviceTokenInfo>,
     pub binding_signature_key_pair: Option<KeyPair>,
     pub enable_binding_signature: bool,
@@ -128,8 +112,8 @@ pub struct HostDeviceEnrollRequest {
     pub icon_file_name: String,
 }
 
-pub fn max_atl(device_capabilities: &[DeviceCapability]) -> AuthTrustLevel {
-    max_atl_from_esl(device_capabilities.iter().map(|capability| capability.esl))
+pub fn max_atl(processor_infos: &[ProcessorInfo]) -> AuthTrustLevel {
+    max_atl_from_esl(processor_infos.iter().map(|capability| capability.esl))
 }
 
 impl HostDeviceEnrollRequest {
@@ -160,7 +144,7 @@ impl HostDeviceEnrollRequest {
                 companion_device_key: DeviceKey::default(),
             },
             key_negotial_param: Vec::new(),
-            device_capability: Vec::new(),
+            processor_info: Vec::new(),
             token_infos: Vec::new(),
             binding_signature_key_pair: None,
             enable_binding_signature,
@@ -540,12 +524,12 @@ impl HostDeviceEnrollRequest {
         self.update_aes_gcm_param(processor_type, &key_nego_param)?;
 
         let esl = ExecutorSecurityLevel::try_from(reply_info.esl).map_err(|e| p!(e))?;
-        let device_capability = DeviceCapability {
+        let processor_info = ProcessorInfo {
             processor_type,
             esl,
             track_ability_level: TrackAbilityLevel::try_from(reply_info.track_ability_level).map_err(|e| p!(e))?,
         };
-        self.device_capability.push(device_capability);
+        self.processor_info.push(processor_info);
         self.token_infos.push(token_helper::generate_token(
             processor_type,
             key_nego_param.companion_challenge,
@@ -615,7 +599,7 @@ impl HostDeviceEnrollRequest {
         (
             Box<CompanionDevice>,
             Box<CompanionDeviceProfile>,
-            Vec<CompanionDeviceCapability>,
+            Vec<ProcessorInfo>,
             Vec<CompanionDeviceSk>,
         ),
         ErrorCode,
@@ -649,14 +633,14 @@ impl HostDeviceEnrollRequest {
             icon_file_name: self.icon_file_name.clone(),
         });
 
-        let mut capability_infos: Vec<CompanionDeviceCapability> = Vec::new();
-        for device_capability in &self.device_capability {
-            let capability_info = CompanionDeviceCapability {
-                processor_type: device_capability.processor_type,
-                esl: device_capability.esl,
-                track_ability_level: device_capability.track_ability_level,
+        let mut processor_infos: Vec<ProcessorInfo> = Vec::new();
+        for processor_info in &self.processor_info {
+            let processor_info = ProcessorInfo {
+                processor_type: processor_info.processor_type,
+                esl: processor_info.esl,
+                track_ability_level: processor_info.track_ability_level,
             };
-            capability_infos.push(capability_info);
+            processor_infos.push(processor_info);
         }
 
         let mut sk_infos: Vec<CompanionDeviceSk> = Vec::new();
@@ -671,7 +655,7 @@ impl HostDeviceEnrollRequest {
             sk_infos.push(sk_info);
         }
 
-        Ok((device_info, base_info, capability_infos, sk_infos))
+        Ok((device_info, base_info, processor_infos, sk_infos))
     }
 
     fn build_binding_signature_key(&self) -> Result<Option<CompanionDeviceSignPriKey>, ErrorCode> {
@@ -695,12 +679,12 @@ impl HostDeviceEnrollRequest {
     }
 
     fn store_device_info(&mut self) -> Result<CompanionDevice, ErrorCode> {
-        let (device_info, device_profile, capability_infos, sk_infos) = self.init_device_info()?;
+        let (device_info, device_profile, processor_infos, sk_infos) = self.init_device_info()?;
         let binding_signature_key = self.build_binding_signature_key()?;
         CompanionDeviceDbManagerRegistry::get_mut().add_device(
             &device_info,
             &device_profile,
-            &capability_infos,
+            &processor_infos,
             &sk_infos,
             binding_signature_key.as_ref(),
         )?;
@@ -749,8 +733,8 @@ impl HostDeviceEnrollRequest {
         ffi_output.sec_message.copy_from_vec(&sec_message)?;
         ffi_output.template_id = device_info.template_id;
         ffi_output.token_atl = self.token_atl as i32;
-        ffi_output.max_atl = max_atl(&self.device_capability) as i32;
-        let esl = self.device_capability.iter().map(|cap| cap.esl).max().unwrap_or(ExecutorSecurityLevel::Esl0);
+        ffi_output.max_atl = max_atl(&self.processor_info) as i32;
+        let esl = self.processor_info.iter().map(|processor_info| processor_info.esl).max().unwrap_or(ExecutorSecurityLevel::Esl0);
         ffi_output.esl = esl as i32;
         ffi_output.added_time = device_info.added_time;
         let (capability_data, capability_len) = crate::commands::common_command::try_array_from_vec(

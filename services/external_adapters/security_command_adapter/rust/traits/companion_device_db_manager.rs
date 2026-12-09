@@ -13,11 +13,8 @@
  * limitations under the License.
  */
 
-use crate::common::constants::{ErrorCode, ProcessorType};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceCapability, CompanionDeviceSk,
-    CompanionDeviceProfile, CompanionDeviceToken,
-};
+use crate::common::constants::{ErrorCode, ProcessorInfo, ProcessorType};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSignPriKey, CompanionDeviceSk, CompanionDeviceProfile, CompanionDeviceToken};
 use crate::traits::log_trace::RustFileId;
 use crate::{log_e, singleton_registry, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::CompanionDeviceDbManager as u16;
@@ -30,7 +27,7 @@ pub trait CompanionDeviceDbManager {
         &mut self,
         device_info: &CompanionDevice,
         base_info: &CompanionDeviceProfile,
-        capability_info: &[CompanionDeviceCapability],
+        processor_info: &[ProcessorInfo],
         sk_info: &[CompanionDeviceSk],
         binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode>;
@@ -55,13 +52,13 @@ pub trait CompanionDeviceDbManager {
     fn read_device_profile(&self, template_id: u64) -> Result<CompanionDeviceProfile, ErrorCode>;
     fn write_device_profile(&self, template_id: u64, base_info: &CompanionDeviceProfile) -> Result<(), ErrorCode>;
     fn delete_device_profile(&self, template_id: u64) -> Result<(), ErrorCode>;
-    fn read_device_capability_info(&self, template_id: u64) -> Result<Vec<CompanionDeviceCapability>, ErrorCode>;
-    fn write_device_capability_info(
+    fn read_device_processor_info(&self, template_id: u64) -> Result<Vec<ProcessorInfo>, ErrorCode>;
+    fn write_device_processor_info(
         &self,
         template_id: u64,
-        capability_info: &[CompanionDeviceCapability],
+        processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode>;
-    fn delete_device_capability_info(&self, template_id: u64) -> Result<(), ErrorCode>;
+    fn delete_device_processor_info(&self, template_id: u64) -> Result<(), ErrorCode>;
     fn read_device_sk(&self, template_id: u64) -> Result<Vec<CompanionDeviceSk>, ErrorCode>;
     fn write_device_sk(&self, template_id: u64, sk_info: &[CompanionDeviceSk]) -> Result<(), ErrorCode>;
     fn delete_device_sk(&self, template_id: u64) -> Result<(), ErrorCode>;
@@ -81,7 +78,7 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         &mut self,
         _device_info: &CompanionDevice,
         _base_info: &CompanionDeviceProfile,
-        _capability_info: &[CompanionDeviceCapability],
+        _processor_info: &[ProcessorInfo],
         _sk_info: &[CompanionDeviceSk],
         _binding_signature_key: Option<&CompanionDeviceSignPriKey>,
     ) -> Result<(), ErrorCode> {
@@ -146,19 +143,19 @@ impl CompanionDeviceDbManager for DummyCompanionDeviceDbManager {
         Err(ErrorCode::GeneralError)
     }
 
-    fn read_device_capability_info(&self, _template_id: u64) -> Result<Vec<CompanionDeviceCapability>, ErrorCode> {
+    fn read_device_processor_info(&self, _template_id: u64) -> Result<Vec<ProcessorInfo>, ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn write_device_capability_info(
+    fn write_device_processor_info(
         &self,
         _template_id: u64,
-        _capability_info: &[CompanionDeviceCapability],
+        _processor_info: &[ProcessorInfo],
     ) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }
-    fn delete_device_capability_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
+    fn delete_device_processor_info(&self, _template_id: u64) -> Result<(), ErrorCode> {
         log_e!("not implemented");
         Err(ErrorCode::GeneralError)
     }

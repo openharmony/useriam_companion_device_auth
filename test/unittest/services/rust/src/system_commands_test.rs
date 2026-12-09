@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -45,10 +46,7 @@ use crate::request::token_obtain::host_obtain_token::HostDeviceObtainTokenReques
 use crate::request::token_obtain::token_obtain_message::{SecPreObtainTokenReply, SecPreObtainTokenRequest};
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{AesGcmResult, CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceProfile, CompanionDeviceSk, CompanionDeviceToken,
-    DeviceKey, HostBinding, HostBindingSk, HostBindingToken, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceProfile, CompanionDeviceSk, CompanionDeviceToken, DeviceKey, HostBinding, HostBindingSk, HostBindingToken, UserInfo, UserKey};
 use crate::traits::host_binding_db_manager::{HostBindingDbManagerRegistry, MockHostBindingDbManager};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::traits::request_manager::{MockRequestManager, RequestManagerRegistry};
@@ -132,8 +130,8 @@ fn create_valid_obtain_token_reply(atl: i32) -> Vec<u8> {
     reply.encode(ProcessorType::Default).unwrap()
 }
 
-fn create_mock_companion_device_capability() -> CompanionDeviceCapability {
-    CompanionDeviceCapability {
+fn create_mock_companion_device_capability() -> ProcessorInfo {
+    ProcessorInfo {
         processor_type: ProcessorType::Default,
         esl: ExecutorSecurityLevel::Esl3,
         track_ability_level: TrackAbilityLevel::Tal1,
@@ -413,7 +411,7 @@ fn host_get_persisted_status_test_success_with_devices() {
         .expect_read_device_profile()
         .returning(|| Ok(create_mock_companion_device_profile()));
     mock_companion_device_db_manager
-        .expect_read_device_capability_info()
+        .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -548,8 +546,8 @@ fn host_end_companion_check_test_success() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl0,
             track_ability_level: TrackAbilityLevel::Tal0,
@@ -629,7 +627,7 @@ fn host_end_companion_check_test_request_end_fail() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::GeneralError));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::GeneralError));
     mock_companion_device_db_manager.expect_get_device().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
@@ -1097,7 +1095,7 @@ fn host_pre_issue_token_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut attr = Attribute::new();
@@ -1191,7 +1189,7 @@ fn host_pre_issue_token_test_add_request_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut attr = Attribute::new();
@@ -1233,7 +1231,7 @@ fn host_begin_issue_token_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
         Ok(vec![CompanionDeviceSk {
             processor_type: ProcessorType::Default,
@@ -1292,7 +1290,7 @@ fn host_begin_issue_token_test_request_begin_fail() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::GeneralError));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let host_request_manager = DefaultRequestManager::new();
@@ -1712,7 +1710,7 @@ fn host_revoke_token_test_success() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
     mock_companion_device_db_manager
-        .expect_read_device_capability_info()
+        .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
     mock_companion_device_db_manager
         .expect_remove_token()
@@ -1900,7 +1898,7 @@ fn host_begin_delegate_auth_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut attr = Attribute::new();
@@ -1998,7 +1996,7 @@ fn host_begin_delegate_auth_test_add_request_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let mut attr = Attribute::new();
@@ -2054,8 +2052,8 @@ fn host_end_delegate_auth_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl0,
             track_ability_level: TrackAbilityLevel::Tal0,
@@ -2130,7 +2128,7 @@ fn host_end_delegate_auth_test_request_end_fail() {
     RequestManagerRegistry::set(Box::new(mock_host_request_manager));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::GeneralError));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     // The framework reply is signed on failure; MiscManager errors fail end().
@@ -2202,8 +2200,8 @@ fn host_process_pre_obtain_token_test_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -2243,7 +2241,7 @@ fn host_process_pre_obtain_token_test_request_begin_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::GeneralError));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::GeneralError));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
@@ -2267,7 +2265,7 @@ fn host_process_pre_obtain_token_test_add_request_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostProcessPreObtainTokenInputFfi { request_id: 1, template_id: 123, secure_protocol_id: 1 };
@@ -2300,7 +2298,7 @@ fn host_process_obtain_token_test_success() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
     mock_companion_device_db_manager
-        .expect_read_device_capability_info()
+        .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
     mock_companion_device_db_manager.expect_read_device_sk().returning(|| {
         Ok(vec![CompanionDeviceSk {
@@ -2370,7 +2368,7 @@ fn host_process_obtain_token_test_request_end_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostProcessObtainTokenInputFfi {
@@ -2442,7 +2440,7 @@ fn create_valid_fwk_refresh_token_request(
 fn mock_set_companion_device_db_manager_for_host_refresh_token() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager
-        .expect_read_device_capability_info()
+        .expect_read_device_processor_info()
         .returning(|| Ok(vec![create_mock_companion_device_capability()]));
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
     mock_companion_device_db_manager
@@ -2653,15 +2651,15 @@ fn host_refresh_token_test_deserialize_attribute_fail() {
 }
 
 #[test]
-fn host_refresh_token_test_read_device_capability_info_fail() {
+fn host_refresh_token_test_read_device_processor_info_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("host_refresh_token_test_read_device_capability_info_fail start");
+    log_i!("host_refresh_token_test_read_device_processor_info_fail start");
 
     mock_set_misc_and_crypto_for_refresh_token();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::NotFound));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_refresh_token_request(

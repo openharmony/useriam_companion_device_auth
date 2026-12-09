@@ -43,6 +43,7 @@ pub enum AttributeKey {
     AttrTimeStamp = 100031,
     AttrUserId = 100041,
     AttrToken = 100042,
+    AttrSubProfileId = 100043,
     AttrEsl = 100044,
     AttrPublicKey = 100065,
     AttrAuthTrustLevel = 100089,
@@ -58,11 +59,8 @@ pub enum AttributeKey {
     AttrEncryptData = 300009,
     AttrTrackAbilityLevel = 300010,
     AttrHmac = 300011,
-    AttrBindingSignaturePublicKey = 300012,
-    AttrBindingSignatureAlgoId = 300013,
     AttrHostChallenge = 300016,
     AttrCompanionChallenge = 300017,
-    AttrSubProfileId = 300018,
     AttrKdfAlgoList = 300019,
     AttrAeadAlgoList = 300020,
     AttrMacAlgoList = 300021,
@@ -71,6 +69,8 @@ pub enum AttributeKey {
     AttrAeadAlgoSupportList = 300024,
     AttrMacAlgoSupportList = 300025,
     AttrBindingSignatureAlgoList = 300026,
+    AttrBindingSignaturePublicKey = 300027,
+    AttrBindingSignatureAlgoId = 300028,
 }
 
 impl TryFrom<i32> for AttributeKey {
@@ -93,6 +93,7 @@ impl TryFrom<i32> for AttributeKey {
             100031 => Ok(AttributeKey::AttrTimeStamp),
             100041 => Ok(AttributeKey::AttrUserId),
             100042 => Ok(AttributeKey::AttrToken),
+            100043 => Ok(AttributeKey::AttrSubProfileId),
             100044 => Ok(AttributeKey::AttrEsl),
             100065 => Ok(AttributeKey::AttrPublicKey),
             100089 => Ok(AttributeKey::AttrAuthTrustLevel),
@@ -107,11 +108,8 @@ impl TryFrom<i32> for AttributeKey {
             300009 => Ok(AttributeKey::AttrEncryptData),
             300010 => Ok(AttributeKey::AttrTrackAbilityLevel),
             300011 => Ok(AttributeKey::AttrHmac),
-            300012 => Ok(AttributeKey::AttrBindingSignaturePublicKey),
-            300013 => Ok(AttributeKey::AttrBindingSignatureAlgoId),
             300016 => Ok(AttributeKey::AttrHostChallenge),
             300017 => Ok(AttributeKey::AttrCompanionChallenge),
-            300018 => Ok(AttributeKey::AttrSubProfileId),
             300019 => Ok(AttributeKey::AttrKdfAlgoList),
             300020 => Ok(AttributeKey::AttrAeadAlgoList),
             300021 => Ok(AttributeKey::AttrMacAlgoList),
@@ -120,6 +118,8 @@ impl TryFrom<i32> for AttributeKey {
             300024 => Ok(AttributeKey::AttrAeadAlgoSupportList),
             300025 => Ok(AttributeKey::AttrMacAlgoSupportList),
             300026 => Ok(AttributeKey::AttrBindingSignatureAlgoList),
+            300027 => Ok(AttributeKey::AttrBindingSignaturePublicKey),
+            300028 => Ok(AttributeKey::AttrBindingSignatureAlgoId),
             _ => Err(ErrorCode::GeneralError),
         }
     }

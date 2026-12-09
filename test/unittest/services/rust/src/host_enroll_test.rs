@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -36,7 +37,7 @@ use crate::log_i;
 use crate::request::enroll::enroll_message::{
     SecBindingReply, SecBindingReplyInfo, SecKeyNegoReply, SecKeyNegoRequest,
 };
-use crate::request::enroll::host_enroll::{max_atl, DeviceCapability, HostDeviceEnrollRequest, KeyNegotialParam};
+use crate::request::enroll::host_enroll::{max_atl, HostDeviceEnrollRequest, KeyNegotialParam};
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{AesGcmResult, CryptoEngineRegistry, KeyPair, MockCryptoEngine};
 use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
@@ -2115,12 +2116,12 @@ fn max_atl_aggregates_over_processors_test() {
     log_i!("max_atl_aggregates_over_processors_test start");
 
     let capabilities = vec![
-        DeviceCapability {
+        ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl1,
             track_ability_level: TrackAbilityLevel::default(),
         },
-        DeviceCapability {
+        ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::default(),

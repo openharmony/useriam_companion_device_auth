@@ -23,13 +23,13 @@ use crate::{log_e, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::TokenAuthMessage as u16;
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FwkAuthRequest {
+pub struct FwkTokenAuthRequest {
     pub schedule_id: u64,
     pub template_ids: Vec<u64>,
     pub atl: i32,
 }
 
-impl FwkAuthRequest {
+impl FwkTokenAuthRequest {
     pub fn decode(fwk_message: &[u8]) -> Result<Box<Self>, ErrorCode> {
         let pub_key = MiscManagerRegistry::get().get_fwk_pub_key().map_err(|e| p!(e))?;
         let message_codec = MessageCodec::new(MessageSignParam::Framework(pub_key));
@@ -39,7 +39,7 @@ impl FwkAuthRequest {
         let template_ids = attribute.get_u64_vec(AttributeKey::AttrTemplateIdList).map_err(|e| p!(e))?;
         let atl = attribute.get_i32(AttributeKey::AttrAuthTrustLevel).map_err(|e| p!(e))?;
 
-        Ok(Box::new(FwkAuthRequest { schedule_id, template_ids, atl }))
+        Ok(Box::new(FwkTokenAuthRequest { schedule_id, template_ids, atl }))
     }
 }
 

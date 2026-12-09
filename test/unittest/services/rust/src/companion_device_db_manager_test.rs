@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,10 +21,7 @@ use crate::common::constants::*;
 use crate::common::secret::SecretBox;
 use crate::log_i;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManager, DummyCompanionDeviceDbManager};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceProfile, CompanionDeviceSk, CompanionDeviceToken,
-    DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceProfile, CompanionDeviceSk, CompanionDeviceToken, DeviceKey, UserInfo, UserKey};
 use crate::ut_registry_guard;
 
 fn create_mock_companion_device() -> CompanionDevice {
@@ -77,7 +75,7 @@ fn dummy_companion_device_db_manager_test() {
         dummy_companion_device_db_manager.add_device(
             &device_info,
             &base_info,
-            &Vec::<CompanionDeviceCapability>::new(),
+            &Vec::<ProcessorInfo>::new(),
             &Vec::<CompanionDeviceSk>::new(),
             None
         ),
@@ -96,11 +94,11 @@ fn dummy_companion_device_db_manager_test() {
     assert!(dummy_companion_device_db_manager.read_device_profile(0).is_err());
     assert!(dummy_companion_device_db_manager.write_device_profile(0, &base_info).is_err());
     assert!(dummy_companion_device_db_manager.delete_device_profile(0).is_err());
-    assert!(dummy_companion_device_db_manager.read_device_capability_info(0).is_err());
+    assert!(dummy_companion_device_db_manager.read_device_processor_info(0).is_err());
     assert!(dummy_companion_device_db_manager
-        .write_device_capability_info(0, &Vec::<CompanionDeviceCapability>::new())
+        .write_device_processor_info(0, &Vec::<ProcessorInfo>::new())
         .is_err());
-    assert!(dummy_companion_device_db_manager.delete_device_capability_info(0).is_err());
+    assert!(dummy_companion_device_db_manager.delete_device_processor_info(0).is_err());
     assert!(dummy_companion_device_db_manager.read_device_sk(0).is_err());
     assert!(dummy_companion_device_db_manager.write_device_sk(0, &Vec::<CompanionDeviceSk>::new()).is_err());
     assert!(dummy_companion_device_db_manager.delete_device_sk(0).is_err());

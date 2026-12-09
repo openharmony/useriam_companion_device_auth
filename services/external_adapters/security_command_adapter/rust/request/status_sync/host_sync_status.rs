@@ -92,17 +92,17 @@ impl HostDeviceSyncStatusRequest {
     }
 
     fn decode_sec_status_sync_reply(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
-        let device_capabilities =
-            CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(self.template_id)?;
+        let processor_infos =
+            CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(self.template_id)?;
         let mut inner_protocol_list: Option<Vec<u16>> = None;
         let mut inner_capability_list: Option<Vec<u16>> = None;
-        for device_capability in &device_capabilities {
+        for processor_info in &processor_infos {
             let (protocol_list, capability_list) =
-                self.decode_sec_status_sync_reply_message(device_capability.processor_type, sec_message).map_err(
+                self.decode_sec_status_sync_reply_message(processor_info.processor_type, sec_message).map_err(
                     |e| {
                         log_e!(
                             "parse sync status reply message fail: processor_type: {:?}, result: {:?}",
-                            device_capability.processor_type,
+                            processor_info.processor_type,
                             e
                         );
                         ErrorCode::GeneralError
