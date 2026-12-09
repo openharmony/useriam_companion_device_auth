@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -23,10 +24,7 @@ use crate::jobs::companion_device_db_helper::{
 };
 use crate::log_i;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo,
-    UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceProfile, CompanionDeviceToken, DeviceKey, UserInfo, UserKey};
 use crate::ut_registry_guard;
 
 fn create_mock_companion_device_profile() -> CompanionDeviceProfile {
@@ -156,8 +154,8 @@ fn delete_companion_device_token_test_all_processor_rows_removed() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -186,8 +184,8 @@ fn delete_companion_device_token_test_absent_row_is_success() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -220,8 +218,8 @@ fn delete_companion_device_token_test_real_delete_error_best_effort_continues() 
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,

@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -34,9 +35,7 @@ use crate::request::jobs::common_message::SecCommonReply;
 use crate::request::status_sync::host_sync_status::HostDeviceSyncStatusRequest;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, MockCryptoEngine};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::ut_registry_guard;
 use crate::utils::{Attribute, AttributeKey};
@@ -91,8 +90,8 @@ fn mock_set_crypto_engine() {
 }
 
 fn mock_expect_capability_rows(mock: &mut MockCompanionDeviceDbManager) {
-    mock.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl0,
             track_ability_level: TrackAbilityLevel::Tal0,
@@ -925,8 +924,8 @@ fn host_sync_status_request_end_test_multi_processor_sections_consistent() {
             mac_algorithm: 1,
         }])
     });
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        let row = CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        let row = ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl0,
             track_ability_level: TrackAbilityLevel::Tal0,
@@ -951,7 +950,7 @@ fn host_sync_status_request_end_test_no_device_capabilities() {
 
     mock_set_crypto_engine();
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 

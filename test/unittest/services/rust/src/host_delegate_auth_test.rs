@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -27,9 +28,7 @@ use crate::request::delegate_auth::host_delegate_auth::HostDelegateAuthRequest;
 use crate::request::jobs::common_message::SecCommonReply;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{AesGcmResult, CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::ut_registry_guard;
@@ -91,8 +90,8 @@ fn mock_set_misc_manager() {
 
 fn mock_set_companion_device_db_manager() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -333,16 +332,16 @@ fn host_delegate_auth_request_begin_test_success() {
 }
 
 #[test]
-fn host_delegate_auth_request_begin_test_read_device_capability_info_fail() {
+fn host_delegate_auth_request_begin_test_read_device_processor_info_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("host_delegate_auth_request_begin_test_read_device_capability_info_fail start");
+    log_i!("host_delegate_auth_request_begin_test_read_device_processor_info_fail start");
 
     mock_set_crypto_engine();
     mock_set_misc_manager();
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::NotFound));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_message(1, AuthTrustLevel::Atl3 as i32);
@@ -371,8 +370,8 @@ fn host_delegate_auth_request_begin_test_get_session_key_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -503,8 +502,8 @@ fn host_delegate_auth_request_end_test_sec_message_decode_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -541,8 +540,8 @@ fn host_delegate_auth_request_end_test_get_session_key_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,

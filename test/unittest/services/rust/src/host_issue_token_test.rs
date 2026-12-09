@@ -1,3 +1,4 @@
+use crate::common::constants::ProcessorInfo;
 /*
  * Copyright (C) 2025 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -28,9 +29,7 @@ use crate::request::token_issue::host_issue_token::HostDeviceIssueTokenRequest;
 use crate::request::token_issue::token_issue_message::SecIssueTokenReply;
 use crate::traits::companion_device_db_manager::{CompanionDeviceDbManagerRegistry, MockCompanionDeviceDbManager};
 use crate::traits::crypto_engine::{CryptoEngineRegistry, KeyPair, MockCryptoEngine};
-use crate::traits::db_manager::{
-    CompanionDevice, CompanionDeviceCapability, CompanionDeviceSk, DeviceKey, UserInfo, UserKey,
-};
+use crate::traits::db_manager::{CompanionDevice, CompanionDeviceSk, DeviceKey, UserInfo, UserKey};
 use crate::traits::misc_manager::{MiscManagerRegistry, MockMiscManager};
 use crate::traits::request_manager::{Request, RequestParam};
 use crate::traits::time_keeper::{MockTimeKeeper, TimeKeeperRegistry};
@@ -97,8 +96,8 @@ fn mock_set_system_time_for_fwk_msg() {
 
 fn mock_set_companion_device_db_manager() {
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| {
-        Ok(vec![CompanionDeviceCapability {
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| {
+        Ok(vec![ProcessorInfo {
             processor_type: ProcessorType::Default,
             esl: ExecutorSecurityLevel::Esl3,
             track_ability_level: TrackAbilityLevel::Tal1,
@@ -283,9 +282,9 @@ fn host_issue_token_request_prepare_test_atl_try_from_fail() {
 }
 
 #[test]
-fn host_issue_token_request_prepare_test_read_device_capability_info_fail() {
+fn host_issue_token_request_prepare_test_read_device_processor_info_fail() {
     let _guard = ut_registry_guard!();
-    log_i!("host_issue_token_request_prepare_test_read_device_capability_info_fail start");
+    log_i!("host_issue_token_request_prepare_test_read_device_processor_info_fail start");
 
     mock_set_crypto_engine();
     mock_set_misc_manager();
@@ -293,7 +292,7 @@ fn host_issue_token_request_prepare_test_read_device_capability_info_fail() {
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
     mock_companion_device_db_manager.expect_get_device().returning(|| Ok(create_mock_companion_device(123)));
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Err(ErrorCode::NotFound));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Err(ErrorCode::NotFound));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let fwk_message = create_valid_fwk_issue_token_request(
@@ -628,7 +627,7 @@ fn host_issue_token_request_begin_test_token_infos_empty() {
     CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
 
     let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_read_device_capability_info().returning(|| Ok(Vec::new()));
+    mock_companion_device_db_manager.expect_read_device_processor_info().returning(|| Ok(Vec::new()));
     CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
 
     let input = HostPreIssueTokenInputFfi { request_id: 1, template_id: 123, fwk_message: DataArray1024Ffi::default() };

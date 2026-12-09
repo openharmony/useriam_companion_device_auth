@@ -155,10 +155,10 @@ pub fn host_get_persisted_status(
             for device_info in device_list {
                 let device_profile =
                     CompanionDeviceDbManagerRegistry::get_mut().read_device_profile(device_info.template_id)?;
-                let capability_infos = CompanionDeviceDbManagerRegistry::get_mut()
-                    .read_device_capability_info(device_info.template_id)?;
+                let processor_infos = CompanionDeviceDbManagerRegistry::get_mut()
+                    .read_device_processor_info(device_info.template_id)?;
                 let max_auth_trust_level =
-                    max_atl_from_esl(capability_infos.iter().map(|capability| capability.esl));
+                    max_atl_from_esl(processor_infos.iter().map(|capability| capability.esl));
 
                 let companion_status = PersistedCompanionStatusFfi {
                     template_id: device_info.template_id,
@@ -484,13 +484,13 @@ pub fn host_refresh_token(
         fwk_msg_validator::decode_and_validate_fwk_msg(input.fwk_message.as_slice()?, Some(input.template_id))?;
     let atl = fwk_msg_info.atl as i32;
 
-    let device_capabilities =
-        CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(input.template_id)?;
+    let processor_infos =
+        CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(input.template_id)?;
     let mut max_cached_atl = AuthTrustLevel::Atl0 as i32;
     let mut token_infos = Vec::new();
-    for device_capability in &device_capabilities {
+    for processor_info in &processor_infos {
         let token_info = match CompanionDeviceDbManagerRegistry::get_mut()
-            .get_token(input.template_id, device_capability.processor_type)
+            .get_token(input.template_id, processor_info.processor_type)
         {
             Ok(token_info) => token_info,
             Err(_) => {

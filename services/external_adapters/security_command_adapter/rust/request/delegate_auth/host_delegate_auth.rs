@@ -20,7 +20,7 @@ use crate::common::constants::{
 use crate::entry::companion_device_auth_ffi::HostBeginDelegateAuthInputFfi;
 use crate::jobs::companion_device_db_helper;
 use crate::jobs::message_crypto;
-use crate::request::delegate_auth::delegate_auth_message::{FwkAuthReply, FwkAuthRequest};
+use crate::request::delegate_auth::delegate_auth_message::{FwkAuthReply, FwkDelegateAuthRequest};
 use crate::request::jobs::common_message::{SecCommonReply, SecCommonRequest};
 use crate::traits::companion_device_db_manager::CompanionDeviceDbManagerRegistry;
 use crate::traits::crypto_engine::CryptoEngineRegistry;
@@ -30,7 +30,7 @@ use crate::utils::{Attribute, AttributeKey};
 use crate::{log_e, log_i, p, Box, Vec};
 pub(crate) const FILE_ID: u16 = RustFileId::HostDelegateAuth as u16;
 #[derive(Debug, Clone, PartialEq)]
-pub struct AuthParam {
+pub struct DelegateAuthParam {
     pub request_id: i32,
     pub schedule_id: u64,
     pub template_id: u64,
@@ -38,7 +38,7 @@ pub struct AuthParam {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostDelegateAuthRequest {
-    pub auth_param: AuthParam,
+    pub auth_param: DelegateAuthParam,
     pub host_challenge: u64,
     pub atl: AuthTrustLevel,
     pub acl: AuthCapabilityLevel,
@@ -61,7 +61,7 @@ impl HostDelegateAuthRequest {
         })?;
 
         Ok(HostDelegateAuthRequest {
-            auth_param: AuthParam {
+            auth_param: DelegateAuthParam {
                 request_id: input.request_id,
                 schedule_id: input.schedule_id,
                 template_id: input.template_id,
@@ -75,7 +75,7 @@ impl HostDelegateAuthRequest {
     }
 
     fn decode_fwk_delegate_auth_request(&mut self, fwk_message: &[u8]) -> Result<(), ErrorCode> {
-        let output = FwkAuthRequest::decode(fwk_message)?;
+        let output = FwkDelegateAuthRequest::decode(fwk_message)?;
         if self.auth_param.schedule_id != output.schedule_id {
             log_e!("scheduleId check fail");
             return Err(ErrorCode::GeneralError);
@@ -91,12 +91,12 @@ impl HostDelegateAuthRequest {
 
     fn encode_sec_delegate_auth_request(&mut self) -> Result<Vec<u8>, ErrorCode> {
         let mut output = Vec::new();
-        let device_capabilities =
-            CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(self.auth_param.template_id)?;
-        for device_capability in &device_capabilities {
+        let processor_infos =
+            CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(self.auth_param.template_id)?;
+        for processor_info in &processor_infos {
             let session_key_param = companion_device_db_helper::get_session_key(
                 self.auth_param.template_id,
-                device_capability.processor_type,
+                processor_info.processor_type,
                 &self.salt,
             )?;
 
@@ -112,7 +112,7 @@ impl HostDelegateAuthRequest {
             .map_err(|e| p!(e))?;
 
             let sec_auth_request = Box::new(SecCommonRequest { salt: self.salt, tag, iv, encrypt_data });
-            output.extend(sec_auth_request.encode(device_capability.processor_type)?);
+            output.extend(sec_auth_request.encode(processor_info.processor_type)?);
         }
         Ok(output)
     }
@@ -157,20 +157,20 @@ impl HostDelegateAuthRequest {
     }
 
     fn decode_sec_delegate_auth_reply(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
-        let device_capabilities =
-            CompanionDeviceDbManagerRegistry::get_mut().read_device_capability_info(self.auth_param.template_id)?;
-        for device_capability in &device_capabilities {
-            if let Err(e) = self.decode_sec_delegate_auth_reply_message(device_capability.processor_type, sec_message) {
+        let processor_infos =
+            CompanionDeviceDbManagerRegistry::get_mut().read_device_processor_info(self.auth_param.template_id)?;
+        for processor_info in &processor_infos {
+            if let Err(e) = self.decode_sec_delegate_auth_reply_message(processor_info.processor_type, sec_message) {
                 log_e!(
                     "parse auth reply message fail: processor_type: {:?}, result: {:?}",
-                    device_capability.processor_type,
+                    processor_info.processor_type,
                     e
                 );
                 return Err(ErrorCode::GeneralError);
             }
         }
 
-        if device_capabilities.is_empty() {
+        if processor_infos.is_empty() {
             log_e!("no device capabilities found");
             return Err(ErrorCode::GeneralError);
         }

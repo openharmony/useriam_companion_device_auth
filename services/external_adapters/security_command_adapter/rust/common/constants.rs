@@ -283,6 +283,8 @@ impl TryFrom<i32> for TrackAbilityLevel {
     }
 }
 
+pub const MAX_PROCESSOR_NUM: usize = 2;
+
 /// Processor type for message encoding/decoding (represents authentication protocol type)
 #[derive(Debug, PartialEq, Eq, Clone, Copy, Default)]
 #[repr(i32)]
@@ -370,7 +372,7 @@ impl TryFrom<i32> for DeviceType {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct DeviceCapability {
+pub struct ProcessorInfo {
     pub processor_type: ProcessorType,
     pub esl: ExecutorSecurityLevel,
     pub track_ability_level: TrackAbilityLevel,

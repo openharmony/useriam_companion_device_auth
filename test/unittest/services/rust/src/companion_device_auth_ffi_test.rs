@@ -225,3 +225,12 @@ fn invoke_rust_command_test_fail() {
     );
     assert_eq!(invoke_rust_command(param), 0);
 }
+
+// UserKeyFfi default is the {-1, -1} INVALID sentinel (mirrors the C++ UserKey policy),
+// so unfilled keys surface as INVALID instead of masquerading as owner user 0.
+#[test]
+fn user_key_ffi_default_sentinel_test() {
+    let user_key = UserKeyFfi::default();
+    assert_eq!(user_key.user_id, -1);
+    assert_eq!(user_key.sub_profile_id, -1);
+}
