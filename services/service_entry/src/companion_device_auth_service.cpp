@@ -37,6 +37,7 @@
 #include "adapter_manager.h"
 #include "base_service_core.h"
 #include "base_service_initializer.h"
+#include "cda_scope_guard.h"
 #include "common_defines.h"
 #include "companion_manager_impl.h"
 #include "cross_device_comm_manager_impl.h"
@@ -124,13 +125,14 @@ bool CompanionDeviceAuthService::CheckPermission(const std::string &permission, 
 void CompanionDeviceAuthService::OnStart()
 {
     IAM_LOGI("Start");
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (baseServiceInitializer_ != nullptr || core_ != nullptr) {
-            IAM_LOGE("base service initializer or inner service already created");
-            return;
-        }
+    if (!TryMarkStarting()) {
+        return;
     }
+
+    ScopeGuard isStartingGuard([this]() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        isStarting_ = false;
+    });
 
     auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
         [initializerCreator = initializerCreator_, coreCreator = coreCreator_, cdaService = weakSelf_]()
@@ -160,22 +162,45 @@ void CompanionDeviceAuthService::OnStart()
         return;
     }
 
+    if (!SaveAndPublishService(baseServiceInitializer, core)) {
+        return;
+    }
+    IAM_LOGI("End");
+}
+
+bool CompanionDeviceAuthService::TryMarkStarting()
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (baseServiceInitializer_ != nullptr || core_ != nullptr) {
+        IAM_LOGE("base service initializer or inner service already created");
+        return false;
+    }
+    if (isStarting_) {
+        IAM_LOGE("on start is already in progress, skip concurrent start");
+        return false;
+    }
+    isStarting_ = true;
+    return true;
+}
+
+bool CompanionDeviceAuthService::SaveAndPublishService(
+    const std::shared_ptr<BaseServiceInitializer> &baseServiceInitializer, const std::shared_ptr<BaseServiceCore> &core)
+{
     {
         std::lock_guard<std::mutex> lock(mutex_);
         baseServiceInitializer_ = baseServiceInitializer;
         core_ = core;
     }
-
     auto sharedPtr = weakSelf_.promote();
-    ENSURE_OR_RETURN(sharedPtr != nullptr);
+    ENSURE_OR_RETURN_VAL(sharedPtr != nullptr, false);
     if (!Publish(sharedPtr)) {
         IAM_LOGE("fail to publish companion device auth service");
         std::lock_guard<std::mutex> lock(mutex_);
         core_.reset();
         baseServiceInitializer_.reset();
-        return;
+        return false;
     }
-    IAM_LOGI("End");
+    return true;
 }
 
 void CompanionDeviceAuthService::OnStop()

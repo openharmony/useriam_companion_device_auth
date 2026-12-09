@@ -95,10 +95,14 @@ protected:
 
 private:
     bool CheckPermission(const std::string &permission, int32_t &companionDeviceAuthResult);
+    bool TryMarkStarting();
+    bool SaveAndPublishService(const std::shared_ptr<BaseServiceInitializer> &baseServiceInitializer,
+        const std::shared_ptr<BaseServiceCore> &core);
 
     std::shared_ptr<BaseServiceCore> core_;
     std::shared_ptr<BaseServiceInitializer> baseServiceInitializer_;
     std::mutex mutex_;
+    bool isStarting_ = false;
     wptr<IRemoteObject> weakSelf_;
 
     // Function pointers for Creator methods (for dependency injection)
