@@ -44,6 +44,7 @@ public:
     void SetCompanionUserKey(const UserKey &companionUserKey);
     void SetCompanionDeviceKey(const DeviceKey &companionDeviceKey);
     void SetConnectionName(const std::string &connectionName);
+    void SetUsbDriverName(const std::string &usbDriverName);
     void SetConnectionMode(ConnectionMode connectionMode);
     void SetIsDeviceSelected(bool isDeviceSelected);
     void SetDisconnectReason(const std::string &reason);
@@ -134,6 +135,7 @@ private:
     std::optional<UserKey> companionUserKey_;
     std::optional<DeviceKey> companionDeviceKey_;
     std::optional<std::string> connectionName_;
+    std::optional<std::string> usbDriverName_;
     std::optional<ConnectionMode> connectionMode_;
     std::optional<bool> isDeviceSelected_;
     std::string disconnectReason_;

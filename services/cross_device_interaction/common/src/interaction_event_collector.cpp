@@ -51,6 +51,11 @@ void InteractionEventCollector::SetConnectionName(const std::string &connectionN
     connectionName_ = connectionName;
 }
 
+void InteractionEventCollector::SetUsbDriverName(const std::string &usbDriverName)
+{
+    usbDriverName_ = usbDriverName;
+}
+
 void InteractionEventCollector::SetConnectionMode(ConnectionMode connectionMode)
 {
     connectionMode_ = connectionMode;
@@ -90,6 +95,7 @@ namespace {
 constexpr const char *KEY_CALLER_USER_ID = "callerUserId";
 constexpr const char *KEY_CALLER_USER_TYPE = "callerUserType";
 constexpr const char *KEY_CONNECTION_MODE = "connectionMode";
+constexpr const char *KEY_USB_DRIVER_NAME = "usbDriverName";
 constexpr const char *KEY_IS_DEVICE_SELECTED = "isDeviceSelected";
 constexpr const char *KEY_ATL = "ATL";
 constexpr const char *KEY_BINDING_ID = "bindingId";
@@ -239,6 +245,9 @@ void InteractionEventCollector::BuildExtraInfoStep1(std::ostringstream &oss) con
     }
     if (connectionMode_.has_value()) {
         oss << ";" << KEY_CONNECTION_MODE << ":" << static_cast<int32_t>(*connectionMode_);
+    }
+    if (usbDriverName_.has_value() && !usbDriverName_->empty()) {
+        oss << ";" << KEY_USB_DRIVER_NAME << ":" << *usbDriverName_;
     }
     if (isDeviceSelected_.has_value()) {
         oss << ";" << KEY_IS_DEVICE_SELECTED << ":" << (*isDeviceSelected_ ? 1 : 0);
