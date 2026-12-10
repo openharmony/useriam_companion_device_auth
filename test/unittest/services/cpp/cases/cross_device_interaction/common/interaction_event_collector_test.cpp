@@ -587,6 +587,35 @@ HWTEST_F(InteractionEventCollectorTest, SetIsDeviceSelected_NotInExtraInfoWhenUn
     EXPECT_EQ(collector.GetExtraInfo().find("isDeviceSelected:"), std::string::npos);
 }
 
+HWTEST_F(InteractionEventCollectorTest, SetUsbDriverName_001, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    collector.SetUsbDriverName("usb1");
+    EXPECT_NE(collector.GetExtraInfo().find("usbDriverName:usb1"), std::string::npos);
+}
+
+HWTEST_F(InteractionEventCollectorTest, SetUsbDriverName_NotInExtraInfoWhenUnset, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    EXPECT_EQ(collector.GetExtraInfo().find("usbDriverName:"), std::string::npos);
+}
+
+HWTEST_F(InteractionEventCollectorTest, SetUsbDriverName_EmptyStringNotInExtraInfo, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    collector.SetUsbDriverName("");
+    EXPECT_EQ(collector.GetExtraInfo().find("usbDriverName:"), std::string::npos);
+}
+
+HWTEST_F(InteractionEventCollectorTest, SetUsbDriverName_UpdateOverwrites, TestSize.Level0)
+{
+    InteractionEventCollector collector("test");
+    collector.SetUsbDriverName("usb1");
+    collector.SetUsbDriverName("usb2");
+    EXPECT_NE(collector.GetExtraInfo().find("usbDriverName:usb2"), std::string::npos);
+    EXPECT_EQ(collector.GetExtraInfo().find("usbDriverName:usb1"), std::string::npos);
+}
+
 } // namespace
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
