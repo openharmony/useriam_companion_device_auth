@@ -19,6 +19,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "nocopyable.h"
@@ -33,6 +34,14 @@
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
+
+struct AuthIntentPolicy {
+    bool supported = true;
+    bool supportDeviceSelect = false;
+    std::optional<BusinessId> businessId;
+    WidgetAuthParam widgetAuthParam {};
+    AuthRequestPolicy authRequestPolicy {};
+};
 
 class CompanionDeviceAuthAllInOneExecutor : public std::enable_shared_from_this<CompanionDeviceAuthAllInOneExecutor>,
                                             public FwkIAuthExecutorHdi,
@@ -62,10 +71,7 @@ public:
 protected:
     CompanionDeviceAuthAllInOneExecutor();
     bool Init();
-    virtual bool SupportDeviceSelect(int32_t authIntent) const;
-    virtual std::optional<BusinessId> GetAuthBusinessId(int32_t authIntent) const;
-    virtual WidgetAuthParam GetWidgetAuthParam(int32_t authIntent) const;
-    virtual AuthRequestPolicy GetAuthRequestPolicy(int32_t authIntent, FwkAuthScene authScene) const;
+    virtual AuthIntentPolicy GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const;
 
 private:
     FwkResultCode RunOnResidentSync(std::function<FwkResultCode()> func,

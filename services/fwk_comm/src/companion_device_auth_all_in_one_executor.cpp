@@ -575,13 +575,19 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Authenticate(uint64_t schedul
     auto inner = inner_;
     ENSURE_OR_RETURN_VAL(inner != nullptr, FwkResultCode::GENERAL_ERROR);
 
+    AuthIntentPolicy policy = GetAuthIntentPolicy(param.authIntent, param.authScene);
+    if (!policy.supported) {
+        IAM_LOGE("auth intent not supported, authIntent:%{public}d", param.authIntent);
+        return FwkResultCode::TYPE_NOT_SUPPORT;
+    }
+
     CdaAuthenticateParam cdaParam = {};
-    if (SupportDeviceSelect(param.authIntent)) {
+    if (policy.supportDeviceSelect) {
         cdaParam.tokenId = param.tokenId;
     }
-    cdaParam.businessId = GetAuthBusinessId(param.authIntent);
-    cdaParam.widgetAuthParam = GetWidgetAuthParam(param.authIntent);
-    cdaParam.authRequestPolicy = GetAuthRequestPolicy(param.authIntent, param.authScene);
+    cdaParam.businessId = policy.businessId;
+    cdaParam.widgetAuthParam = policy.widgetAuthParam;
+    cdaParam.authRequestPolicy = policy.authRequestPolicy;
 
     return RunOnResidentSync([inner, scheduleId, fwkParam = param, cdaParam, callbackObj]() {
         return inner->Authenticate(scheduleId, fwkParam, cdaParam, callbackObj);
@@ -639,39 +645,17 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::SetCachedTemplates(const std:
     return FwkResultCode::SUCCESS;
 }
 
-bool CompanionDeviceAuthAllInOneExecutor::SupportDeviceSelect(int32_t authIntent) const
-{
-    static_cast<void>(authIntent);
-    IAM_LOGI("device select is not supported");
-    return false;
-}
-
-std::optional<BusinessId> CompanionDeviceAuthAllInOneExecutor::GetAuthBusinessId(int32_t authIntent) const
-{
-    static_cast<void>(authIntent);
-    IAM_LOGI("get device business id is not supported");
-    return std::nullopt;
-}
-
-WidgetAuthParam CompanionDeviceAuthAllInOneExecutor::GetWidgetAuthParam(int32_t authIntent) const
-{
-    static_cast<void>(authIntent);
-    IAM_LOGI("get delegate auth param");
-    WidgetAuthParam authParam = {};
-    authParam.authTypes = std::vector<UserAuth::AuthType> { UserAuth::AuthType::PIN, UserAuth::AuthType::FACE,
-        UserAuth::AuthType::FINGERPRINT };
-    return authParam;
-}
-
-AuthRequestPolicy CompanionDeviceAuthAllInOneExecutor::GetAuthRequestPolicy(int32_t authIntent,
+AuthIntentPolicy CompanionDeviceAuthAllInOneExecutor::GetAuthIntentPolicy(int32_t authIntent,
     FwkAuthScene authScene) const
 {
     static_cast<void>(authIntent);
-    IAM_LOGI("get auth request policy");
-    AuthRequestPolicy policy {};
+    IAM_LOGI("get default auth intent policy");
+    AuthIntentPolicy policy;
+    policy.widgetAuthParam.authTypes = std::vector<UserAuth::AuthType> { UserAuth::AuthType::PIN,
+        UserAuth::AuthType::FACE, UserAuth::AuthType::FINGERPRINT };
     if (authScene == UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB) {
         IAM_LOGI("no disturb scene, delegate auth not allowed");
-        policy.allowDelegateAuth = false;
+        policy.authRequestPolicy.allowDelegateAuth = false;
     }
     return policy;
 }

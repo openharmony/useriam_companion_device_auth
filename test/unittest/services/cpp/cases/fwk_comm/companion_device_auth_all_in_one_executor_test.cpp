@@ -143,28 +143,35 @@ public:
     MOCK_METHOD(void, OnMessage, (int destRole, const std::vector<uint8_t> &msg), (override));
 };
 
-// Executor stand-in with a controllable GetAuthRequestPolicy override.
+// Executor stand-in with a controllable GetAuthIntentPolicy override.
 class PolicyTestExecutor : public CompanionDeviceAuthAllInOneExecutor {
 public:
     static std::shared_ptr<PolicyTestExecutor> CreateWith(const AuthRequestPolicy &policy)
+    {
+        AuthIntentPolicy intentPolicy;
+        intentPolicy.authRequestPolicy = policy;
+        return CreateWith(intentPolicy);
+    }
+
+    static std::shared_ptr<PolicyTestExecutor> CreateWith(const AuthIntentPolicy &policy)
     {
         auto executor = std::make_shared<PolicyTestExecutor>();
         if (!executor->Init()) {
             return nullptr;
         }
-        executor->policy_ = policy;
+        executor->intentPolicy_ = policy;
         return executor;
     }
 
-    AuthRequestPolicy GetAuthRequestPolicy(int32_t authIntent, FwkAuthScene authScene) const override
+    AuthIntentPolicy GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const override
     {
         static_cast<void>(authIntent);
         lastAuthScene_ = authScene;
         ++policyCallCount_;
-        return policy_;
+        return intentPolicy_;
     }
 
-    AuthRequestPolicy policy_ {};
+    AuthIntentPolicy intentPolicy_ {};
     mutable int32_t policyCallCount_ = 0;
     mutable FwkAuthScene lastAuthScene_ { UserAuth::AUTH_SCENE_DEFAULT };
 };
@@ -175,7 +182,7 @@ struct PolicyAuthOutcome {
     FwkAuthScene hookReceivedScene;
 };
 
-PolicyAuthOutcome RunPolicyAuthenticate(const AuthRequestPolicy &policy, FwkAuthScene scene, MockGuard &guard)
+PolicyAuthOutcome RunPolicyAuthenticate(const AuthIntentPolicy &policy, FwkAuthScene scene, MockGuard &guard)
 {
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
     auto executor = PolicyTestExecutor::CreateWith(policy);
@@ -190,6 +197,13 @@ PolicyAuthOutcome RunPolicyAuthenticate(const AuthRequestPolicy &policy, FwkAuth
     param.authScene = scene;
     FwkResultCode ret = executor->Authenticate(UINT64_12345, param, callback);
     return { ret, executor->policyCallCount_, executor->lastAuthScene_ };
+}
+
+PolicyAuthOutcome RunPolicyAuthenticate(const AuthRequestPolicy &policy, FwkAuthScene scene, MockGuard &guard)
+{
+    AuthIntentPolicy intentPolicy;
+    intentPolicy.authRequestPolicy = policy;
+    return RunPolicyAuthenticate(intentPolicy, scene, guard);
 }
 
 void ExpectMixAuthRequestCreated(MockGuard &guard)
@@ -588,10 +602,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_WithAuthIntent5, 
 
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
 
-    // SupportDeviceSelect always returns false, so tokenId should be nullopt
+    // Default intent policy has supportDeviceSelect=false, so tokenId should be nullopt
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _))
         .WillOnce(Invoke([](const HostMixAuthParams &params, FwkResultCallback &&requestCallback) {
-            // tokenId should NOT have a value since SupportDeviceSelect returns false
+            // tokenId should NOT have a value since default supportDeviceSelect is false
             EXPECT_FALSE(params.tokenId.has_value());
             return std::make_shared<HostMixAuthRequest>(params, std::move(requestCallback));
         }));
@@ -619,7 +633,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_WithAuthIntentNot
 
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
 
-    // When authIntent is not 5, SupportDeviceSelect returns false, so tokenId should be nullopt
+    // With the default intent policy, supportDeviceSelect is false, so tokenId should be nullopt
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _))
         .WillOnce(Invoke([](const HostMixAuthParams &params, FwkResultCallback &&requestCallback) {
             // tokenId should NOT have a value since authIntent is not 5
@@ -729,21 +743,85 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllDenied_
     EXPECT_EQ(UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
 }
 
-HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetAuthRequestPolicy_Default_SceneAware, TestSize.Level0)
+HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_IntentNotSupported, TestSize.Level0)
+{
+    MockGuard guard;
+
+    AuthIntentPolicy policy;
+    policy.supported = false;
+    auto executor = PolicyTestExecutor::CreateWith(policy);
+    ASSERT_NE(nullptr, executor);
+    EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _)).Times(Exactly(0));
+    EXPECT_CALL(guard.GetRequestManager(), Start(_)).Times(Exactly(0));
+    auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
+    EXPECT_CALL(*callback, OnResult(_, _)).Times(Exactly(0));
+    EXPECT_CALL(*callback, OnResult(_)).Times(Exactly(0));
+
+    FwkAuthenticateParam param;
+    param.extraInfo = { 1, 2, 3 };
+    param.userId = INT32_100;
+    param.templateIdList = { 123 };
+    param.authIntent = 1;
+    FwkResultCode ret = executor->Authenticate(UINT64_12345, param, callback);
+
+    EXPECT_EQ(FwkResultCode::TYPE_NOT_SUPPORT, ret);
+    EXPECT_EQ(1, executor->policyCallCount_);
+}
+
+HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_IntentPolicy_Passthrough, TestSize.Level0)
+{
+    MockGuard guard;
+
+    AuthIntentPolicy policy;
+    policy.supportDeviceSelect = true;
+    policy.businessId = BusinessId::DEFAULT;
+    policy.widgetAuthParam.authTypes = { UserAuth::AuthType::FINGERPRINT };
+    EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _))
+        .WillOnce(Invoke([](const HostMixAuthParams &params, FwkResultCallback &&requestCallback) {
+            EXPECT_TRUE(params.tokenId.has_value());
+            EXPECT_TRUE(params.businessId.has_value());
+            EXPECT_EQ(static_cast<size_t>(1), params.widgetAuthParam.authTypes.size());
+            return std::make_shared<HostMixAuthRequest>(params, std::move(requestCallback));
+        }));
+    EXPECT_CALL(guard.GetRequestManager(), Start(_)).WillOnce(Return(true));
+
+    auto executor = PolicyTestExecutor::CreateWith(policy);
+    ASSERT_NE(nullptr, executor);
+    auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
+
+    FwkAuthenticateParam param;
+    param.extraInfo = { 1, 2, 3 };
+    param.userId = INT32_100;
+    param.templateIdList = { 123 };
+    param.tokenId = 1000;
+    param.authIntent = 5;
+    FwkResultCode ret = executor->Authenticate(UINT64_12345, param, callback);
+
+    EXPECT_EQ(FwkResultCode::SUCCESS, ret);
+}
+
+HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetAuthIntentPolicy_Default_SceneAware, TestSize.Level0)
 {
     MockGuard guard;
 
     auto executor = CompanionDeviceAuthAllInOneExecutor::Create();
     ASSERT_NE(nullptr, executor);
 
+    const std::vector<UserAuth::AuthType> expectedAuthTypes = { UserAuth::AuthType::PIN, UserAuth::AuthType::FACE,
+        UserAuth::AuthType::FINGERPRINT };
     for (int32_t authIntent : { 0, 1, 5, UNKNOWN_AUTH_INTENT }) {
-        AuthRequestPolicy policy = executor->GetAuthRequestPolicy(authIntent, UserAuth::AUTH_SCENE_DEFAULT);
-        EXPECT_TRUE(policy.allowTokenAuth);
-        EXPECT_TRUE(policy.allowDelegateAuth);
-        AuthRequestPolicy noDisturbPolicy =
-            executor->GetAuthRequestPolicy(authIntent, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB);
-        EXPECT_TRUE(noDisturbPolicy.allowTokenAuth);
-        EXPECT_FALSE(noDisturbPolicy.allowDelegateAuth);
+        AuthIntentPolicy policy = executor->GetAuthIntentPolicy(authIntent, UserAuth::AUTH_SCENE_DEFAULT);
+        EXPECT_TRUE(policy.supported);
+        EXPECT_FALSE(policy.supportDeviceSelect);
+        EXPECT_FALSE(policy.businessId.has_value());
+        EXPECT_EQ(expectedAuthTypes, policy.widgetAuthParam.authTypes);
+        EXPECT_TRUE(policy.authRequestPolicy.allowTokenAuth);
+        EXPECT_TRUE(policy.authRequestPolicy.allowDelegateAuth);
+        AuthIntentPolicy noDisturbPolicy =
+            executor->GetAuthIntentPolicy(authIntent, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB);
+        EXPECT_TRUE(noDisturbPolicy.supported);
+        EXPECT_TRUE(noDisturbPolicy.authRequestPolicy.allowTokenAuth);
+        EXPECT_FALSE(noDisturbPolicy.authRequestPolicy.allowDelegateAuth);
     }
 }
 
