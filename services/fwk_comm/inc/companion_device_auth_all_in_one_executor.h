@@ -36,7 +36,6 @@ namespace UserIam {
 namespace CompanionDeviceAuth {
 
 struct AuthIntentPolicy {
-    bool supported = true;
     bool supportDeviceSelect = false;
     std::optional<BusinessId> businessId;
     WidgetAuthParam widgetAuthParam {};
@@ -71,7 +70,7 @@ public:
 protected:
     CompanionDeviceAuthAllInOneExecutor();
     bool Init();
-    virtual AuthIntentPolicy GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const;
+    virtual std::optional<AuthIntentPolicy> GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const;
 
 private:
     FwkResultCode RunOnResidentSync(std::function<FwkResultCode()> func,

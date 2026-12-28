@@ -153,7 +153,7 @@ public:
         return CreateWith(intentPolicy);
     }
 
-    static std::shared_ptr<PolicyTestExecutor> CreateWith(const AuthIntentPolicy &policy)
+    static std::shared_ptr<PolicyTestExecutor> CreateWith(const std::optional<AuthIntentPolicy> &policy)
     {
         auto executor = std::make_shared<PolicyTestExecutor>();
         if (!executor->Init()) {
@@ -163,7 +163,7 @@ public:
         return executor;
     }
 
-    AuthIntentPolicy GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const override
+    std::optional<AuthIntentPolicy> GetAuthIntentPolicy(int32_t authIntent, FwkAuthScene authScene) const override
     {
         static_cast<void>(authIntent);
         lastAuthScene_ = authScene;
@@ -171,9 +171,9 @@ public:
         return intentPolicy_;
     }
 
-    AuthIntentPolicy intentPolicy_ {};
+    std::optional<AuthIntentPolicy> intentPolicy_ {};
     mutable int32_t policyCallCount_ = 0;
-    mutable FwkAuthScene lastAuthScene_ { UserAuth::AUTH_SCENE_DEFAULT };
+    mutable FwkAuthScene lastAuthScene_ { FwkAuthScene::AUTH_SCENE_DEFAULT };
 };
 
 struct PolicyAuthOutcome {
@@ -187,7 +187,7 @@ PolicyAuthOutcome RunPolicyAuthenticate(const AuthIntentPolicy &policy, FwkAuthS
     auto callback = std::make_shared<NiceMock<MockFwkExecuteCallback>>();
     auto executor = PolicyTestExecutor::CreateWith(policy);
     if (executor == nullptr) {
-        return { FwkResultCode::GENERAL_ERROR, -1, UserAuth::AUTH_SCENE_DEFAULT };
+        return { FwkResultCode::GENERAL_ERROR, -1, FwkAuthScene::AUTH_SCENE_DEFAULT };
     }
     FwkAuthenticateParam param;
     param.extraInfo = { 1, 2, 3 };
@@ -238,8 +238,8 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetExecutorInfo_001, TestSize.
     FwkResultCode ret = executor->GetExecutorInfo(info);
 
     EXPECT_EQ(FwkResultCode::SUCCESS, ret);
-    EXPECT_EQ(UserAuth::AuthType::COMPANION_DEVICE, info.authType);
-    EXPECT_EQ(UserAuth::ExecutorRole::ALL_IN_ONE, info.executorRole);
+    EXPECT_EQ(FwkAuthType::COMPANION_DEVICE, info.authType);
+    EXPECT_EQ(FwkExecutorRole::ALL_IN_ONE, info.executorRole);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetExecutorInfo_002, TestSize.Level0)
@@ -654,10 +654,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllowBoth_
     MockGuard guard;
     ExpectMixAuthRequestCreated(guard);
 
-    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { true, true }, UserAuth::AUTH_SCENE_DEFAULT, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { true, true }, FwkAuthScene::AUTH_SCENE_DEFAULT, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllowBoth_NoDisturbScene, TestSize.Level0)
@@ -666,10 +666,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllowBoth_
     ExpectMixAuthRequestCreated(guard);
 
     auto outcome =
-        RunPolicyAuthenticate(AuthRequestPolicy { true, true }, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
+        RunPolicyAuthenticate(AuthRequestPolicy { true, true }, FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_TokenOnly_NormalScene, TestSize.Level0)
@@ -677,10 +677,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_TokenOnly_
     MockGuard guard;
     ExpectMixAuthRequestCreated(guard);
 
-    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { true, false }, UserAuth::AUTH_SCENE_DEFAULT, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { true, false }, FwkAuthScene::AUTH_SCENE_DEFAULT, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_TokenOnly_NoDisturbScene, TestSize.Level0)
@@ -688,11 +688,11 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_TokenOnly_
     MockGuard guard;
     ExpectMixAuthRequestCreated(guard);
 
-    auto outcome =
-        RunPolicyAuthenticate(AuthRequestPolicy { true, false }, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { true, false },
+        FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_DelegateOnly_NormalScene, TestSize.Level0)
@@ -700,10 +700,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_DelegateOn
     MockGuard guard;
     ExpectMixAuthRequestCreated(guard);
 
-    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, true }, UserAuth::AUTH_SCENE_DEFAULT, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, true }, FwkAuthScene::AUTH_SCENE_DEFAULT, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_DelegateOnly_NoDisturbScene, TestSize.Level0)
@@ -712,11 +712,11 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_DelegateOn
     MockGuard guard;
     ExpectMixAuthRequestCreated(guard);
 
-    auto outcome =
-        RunPolicyAuthenticate(AuthRequestPolicy { false, true }, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, true },
+        FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
     EXPECT_EQ(FwkResultCode::SUCCESS, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllDenied_NormalScene_Rejected, TestSize.Level0)
@@ -724,10 +724,10 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllDenied_
     MockGuard guard;
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _)).Times(Exactly(0));
 
-    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, false }, UserAuth::AUTH_SCENE_DEFAULT, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, false }, FwkAuthScene::AUTH_SCENE_DEFAULT, guard);
     EXPECT_EQ(FwkResultCode::TYPE_NOT_SUPPORT, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_DEFAULT, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllDenied_NoDisturbScene_Rejected,
@@ -736,20 +736,18 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_AllDenied_
     MockGuard guard;
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _)).Times(Exactly(0));
 
-    auto outcome =
-        RunPolicyAuthenticate(AuthRequestPolicy { false, false }, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
+    auto outcome = RunPolicyAuthenticate(AuthRequestPolicy { false, false },
+        FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, guard);
     EXPECT_EQ(FwkResultCode::TYPE_NOT_SUPPORT, outcome.ret);
     EXPECT_EQ(1, outcome.policyCallCount);
-    EXPECT_EQ(UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
+    EXPECT_EQ(FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB, outcome.hookReceivedScene);
 }
 
 HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_IntentNotSupported, TestSize.Level0)
 {
     MockGuard guard;
 
-    AuthIntentPolicy policy;
-    policy.supported = false;
-    auto executor = PolicyTestExecutor::CreateWith(policy);
+    auto executor = PolicyTestExecutor::CreateWith(std::nullopt);
     ASSERT_NE(nullptr, executor);
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _)).Times(Exactly(0));
     EXPECT_CALL(guard.GetRequestManager(), Start(_)).Times(Exactly(0));
@@ -764,7 +762,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_Policy_IntentNotS
     param.authIntent = 1;
     FwkResultCode ret = executor->Authenticate(UINT64_12345, param, callback);
 
-    EXPECT_EQ(FwkResultCode::TYPE_NOT_SUPPORT, ret);
+    EXPECT_EQ(FwkResultCode::GENERAL_ERROR, ret);
     EXPECT_EQ(1, executor->policyCallCount_);
 }
 
@@ -775,7 +773,7 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, Authenticate_IntentPolicy_Pass
     AuthIntentPolicy policy;
     policy.supportDeviceSelect = true;
     policy.businessId = BusinessId::DEFAULT;
-    policy.widgetAuthParam.authTypes = { UserAuth::AuthType::FINGERPRINT };
+    policy.widgetAuthParam.authTypes = { FwkAuthType::FINGERPRINT };
     EXPECT_CALL(guard.GetRequestFactory(), CreateHostMixAuthRequest(_, _))
         .WillOnce(Invoke([](const HostMixAuthParams &params, FwkResultCallback &&requestCallback) {
             EXPECT_TRUE(params.tokenId.has_value());
@@ -807,21 +805,21 @@ HWTEST_F(CompanionDeviceAuthAllInOneExecutorTest, GetAuthIntentPolicy_Default_Sc
     auto executor = CompanionDeviceAuthAllInOneExecutor::Create();
     ASSERT_NE(nullptr, executor);
 
-    const std::vector<UserAuth::AuthType> expectedAuthTypes = { UserAuth::AuthType::PIN, UserAuth::AuthType::FACE,
-        UserAuth::AuthType::FINGERPRINT };
+    const std::vector<FwkAuthType> expectedAuthTypes = { FwkAuthType::PIN, FwkAuthType::FACE,
+        FwkAuthType::FINGERPRINT };
     for (int32_t authIntent : { 0, 1, 5, UNKNOWN_AUTH_INTENT }) {
-        AuthIntentPolicy policy = executor->GetAuthIntentPolicy(authIntent, UserAuth::AUTH_SCENE_DEFAULT);
-        EXPECT_TRUE(policy.supported);
-        EXPECT_FALSE(policy.supportDeviceSelect);
-        EXPECT_FALSE(policy.businessId.has_value());
-        EXPECT_EQ(expectedAuthTypes, policy.widgetAuthParam.authTypes);
-        EXPECT_TRUE(policy.authRequestPolicy.allowTokenAuth);
-        EXPECT_TRUE(policy.authRequestPolicy.allowDelegateAuth);
-        AuthIntentPolicy noDisturbPolicy =
-            executor->GetAuthIntentPolicy(authIntent, UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB);
-        EXPECT_TRUE(noDisturbPolicy.supported);
-        EXPECT_TRUE(noDisturbPolicy.authRequestPolicy.allowTokenAuth);
-        EXPECT_FALSE(noDisturbPolicy.authRequestPolicy.allowDelegateAuth);
+        auto policy = executor->GetAuthIntentPolicy(authIntent, FwkAuthScene::AUTH_SCENE_DEFAULT);
+        ASSERT_TRUE(policy.has_value());
+        EXPECT_FALSE(policy->supportDeviceSelect);
+        EXPECT_FALSE(policy->businessId.has_value());
+        EXPECT_EQ(expectedAuthTypes, policy->widgetAuthParam.authTypes);
+        EXPECT_TRUE(policy->authRequestPolicy.allowTokenAuth);
+        EXPECT_TRUE(policy->authRequestPolicy.allowDelegateAuth);
+        auto noDisturbPolicy =
+            executor->GetAuthIntentPolicy(authIntent, FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB);
+        ASSERT_TRUE(noDisturbPolicy.has_value());
+        EXPECT_TRUE(noDisturbPolicy->authRequestPolicy.allowTokenAuth);
+        EXPECT_FALSE(noDisturbPolicy->authRequestPolicy.allowDelegateAuth);
     }
 }
 

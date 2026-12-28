@@ -126,11 +126,11 @@ FwkResultCode Inner::GetExecutorInfo(FwkExecutorInfo &info)
         IAM_LOGE("GetExecutorInfo fail ret=%{public}d", result);
         return FwkResultCode::GENERAL_ERROR;
     }
-    info.authType = UserAuth::AuthType::COMPANION_DEVICE;
-    info.executorRole = UserAuth::ExecutorRole::ALL_IN_ONE;
+    info.authType = FwkAuthType::COMPANION_DEVICE;
+    info.executorRole = FwkExecutorRole::ALL_IN_ONE;
     info.executorSensorHint = sensorHint;
     info.executorMatcher = 0;
-    info.esl = static_cast<UserAuth::ExecutorSecureLevel>(output.executorInfo.esl);
+    info.esl = static_cast<FwkExecutorSecureLevel>(output.executorInfo.esl);
     info.maxTemplateAcl = output.executorInfo.maxTemplateAcl;
     info.publicKey = output.executorInfo.fwkPublicKey;
     info.deviceUdid = "";
@@ -575,19 +575,20 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::Authenticate(uint64_t schedul
     auto inner = inner_;
     ENSURE_OR_RETURN_VAL(inner != nullptr, FwkResultCode::GENERAL_ERROR);
 
-    AuthIntentPolicy policy = GetAuthIntentPolicy(param.authIntent, param.authScene);
-    if (!policy.supported) {
-        IAM_LOGE("auth intent not supported, authIntent:%{public}d", param.authIntent);
-        return FwkResultCode::TYPE_NOT_SUPPORT;
+    auto policy = GetAuthIntentPolicy(param.authIntent, param.authScene);
+    if (!policy.has_value()) {
+        IAM_LOGE("auth intent not supported, authIntent:%{public}d, authScene:%{public}d", param.authIntent,
+            param.authScene);
+        return FwkResultCode::GENERAL_ERROR;
     }
 
     CdaAuthenticateParam cdaParam = {};
-    if (policy.supportDeviceSelect) {
+    if (policy->supportDeviceSelect) {
         cdaParam.tokenId = param.tokenId;
     }
-    cdaParam.businessId = policy.businessId;
-    cdaParam.widgetAuthParam = policy.widgetAuthParam;
-    cdaParam.authRequestPolicy = policy.authRequestPolicy;
+    cdaParam.businessId = policy->businessId;
+    cdaParam.widgetAuthParam = policy->widgetAuthParam;
+    cdaParam.authRequestPolicy = policy->authRequestPolicy;
 
     return RunOnResidentSync([inner, scheduleId, fwkParam = param, cdaParam, callbackObj]() {
         return inner->Authenticate(scheduleId, fwkParam, cdaParam, callbackObj);
@@ -645,15 +646,15 @@ FwkResultCode CompanionDeviceAuthAllInOneExecutor::SetCachedTemplates(const std:
     return FwkResultCode::SUCCESS;
 }
 
-AuthIntentPolicy CompanionDeviceAuthAllInOneExecutor::GetAuthIntentPolicy(int32_t authIntent,
+std::optional<AuthIntentPolicy> CompanionDeviceAuthAllInOneExecutor::GetAuthIntentPolicy(int32_t authIntent,
     FwkAuthScene authScene) const
 {
     static_cast<void>(authIntent);
     IAM_LOGI("get default auth intent policy");
     AuthIntentPolicy policy;
-    policy.widgetAuthParam.authTypes = std::vector<UserAuth::AuthType> { UserAuth::AuthType::PIN,
-        UserAuth::AuthType::FACE, UserAuth::AuthType::FINGERPRINT };
-    if (authScene == UserAuth::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB) {
+    policy.widgetAuthParam.authTypes =
+        std::vector<FwkAuthType> { FwkAuthType::PIN, FwkAuthType::FACE, FwkAuthType::FINGERPRINT };
+    if (authScene == FwkAuthScene::AUTH_SCENE_WIDGET_AUTH_NO_DISTURB) {
         IAM_LOGI("no disturb scene, delegate auth not allowed");
         policy.authRequestPolicy.allowDelegateAuth = false;
     }
