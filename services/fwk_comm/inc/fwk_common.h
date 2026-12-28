@@ -33,12 +33,15 @@ using FwkExecutorInfo = UserAuth::ExecutorInfo;
 using FwkEnrollParam = UserAuth::EnrollParam;
 using FwkAuthenticateParam = UserAuth::AuthenticateParam;
 using FwkAuthScene = UserAuth::AuthScene;
+using FwkAuthType = UserAuth::AuthType;
 using FwkCollectParam = UserAuth::CollectParam;
 using FwkIdentifyParam = UserAuth::IdentifyParam;
 using FwkProperty = UserAuth::Property;
 using FwkPropertyMode = UserAuth::PropertyMode;
 using FwkAttribute = UserAuth::Attributes;
 using FwkAttributeKey = UserAuth::Attributes::AttributeKey;
+using FwkExecutorRole = UserAuth::ExecutorRole;
+using FwkExecutorSecureLevel = UserAuth::ExecutorSecureLevel;
 
 // Framework interface aliases
 using FwkIAuthExecutorHdi = UserAuth::IAuthExecutorHdi;
