@@ -47,13 +47,14 @@ int32_t IpcAvailableDeviceStatusCallbackService::OnAvailableDeviceStatusChange(
     std::vector<ClientDeviceStatus> clientDeviceStatusList;
     for (const auto &deviceStatus : deviceStatusList) {
         IAM_LOGI("key(idType:%{public}d, id:%{public}s, userId:%{public}d, subProfileId:%{public}d), "
-                 "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, isOnline:%{public}d, "
-                 "supportedBusinessIds:%{public}s",
+                 "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, subProfileName:%{public}s, "
+                 "isOnline:%{public}d, supportedBusinessIds:%{public}s, maxAuthTrustLevel:%{public}d",
             deviceStatus.deviceKey.deviceIdType, GetMaskedString(deviceStatus.deviceKey.deviceId).c_str(),
             deviceStatus.deviceKey.deviceUserId, deviceStatus.deviceKey.deviceSubProfileId,
             GET_MASKED_STR_CSTR(deviceStatus.deviceUserName), GET_MASKED_STR_CSTR(deviceStatus.deviceModelInfo),
-            GET_MASKED_STR_CSTR(deviceStatus.deviceName), deviceStatus.isOnline,
-            GetVectorString(deviceStatus.supportedBusinessIds).c_str());
+            GET_MASKED_STR_CSTR(deviceStatus.deviceName), GET_MASKED_STR_CSTR(deviceStatus.deviceSubProfileName),
+            deviceStatus.isOnline, GetVectorString(deviceStatus.supportedBusinessIds).c_str(),
+            deviceStatus.maxAuthTrustLevel);
         clientDeviceStatusList.push_back(ToClientDeviceStatus(deviceStatus));
     }
 

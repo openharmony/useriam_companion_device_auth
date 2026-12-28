@@ -79,20 +79,25 @@ void PrintIpcTemplateStatus(const IpcTemplateStatus &ipcTemplateStatus)
 {
     IAM_LOGI("templateId:%{public}s, confirmed:%{public}d, valid:%{public}d, localUserId:%{public}d, "
              "addedTime:%{public}" PRId64 ", enabledBusinessIds:%{public}s, "
-             "key(idType:%{public}d, id:%{public}s, userId:%{public}d), "
-             "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, online:%{public}d, "
-             "supportedBusinessIds:%{public}s, atl(valid:%{public}d, value:%{public}d)",
+             "key(idType:%{public}d, id:%{public}s, userId:%{public}d, subProfileId:%{public}d), "
+             "userName:%{public}s, modelInfo:%{public}s, name:%{public}s, subProfileName:%{public}s, "
+             "online:%{public}d, supportedBusinessIds:%{public}s, maxAuthTrustLevel:%{public}d, "
+             "atl(valid:%{public}d, value:%{public}d)",
         GET_MASKED_NUM_CSTR(ipcTemplateStatus.templateId), ipcTemplateStatus.isConfirmed, ipcTemplateStatus.isValid,
         ipcTemplateStatus.localUserId, ipcTemplateStatus.addedTime,
         GetVectorString(ipcTemplateStatus.enabledBusinessIds).c_str(),
         ipcTemplateStatus.deviceStatus.deviceKey.deviceIdType,
         GetMaskedString(ipcTemplateStatus.deviceStatus.deviceKey.deviceId).c_str(),
         ipcTemplateStatus.deviceStatus.deviceKey.deviceUserId,
+        ipcTemplateStatus.deviceStatus.deviceKey.deviceSubProfileId,
         GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceUserName),
         GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceModelInfo),
-        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceName), ipcTemplateStatus.deviceStatus.isOnline,
+        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceName),
+        GET_MASKED_STR_CSTR(ipcTemplateStatus.deviceStatus.deviceSubProfileName),
+        ipcTemplateStatus.deviceStatus.isOnline,
         GetVectorString(ipcTemplateStatus.deviceStatus.supportedBusinessIds).c_str(),
-        ipcTemplateStatus.hasAuthTrustLevel, ipcTemplateStatus.authTrustLevel);
+        ipcTemplateStatus.deviceStatus.maxAuthTrustLevel, ipcTemplateStatus.hasAuthTrustLevel,
+        ipcTemplateStatus.authTrustLevel);
 }
 } // namespace CompanionDeviceAuth
 } // namespace UserIam
