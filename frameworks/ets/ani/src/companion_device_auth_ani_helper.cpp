@@ -21,8 +21,8 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
-#include "binding_helper.h"
 #include "framework_defines.h"
+#include "frameworks_common.h"
 
 #include "taihe/runtime.hpp"
 

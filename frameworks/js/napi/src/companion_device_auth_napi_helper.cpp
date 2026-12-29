@@ -24,9 +24,9 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
-#include "binding_helper.h"
 #include "common_defines.h"
 #include "framework_defines.h"
+#include "frameworks_common.h"
 
 #define LOG_TAG "CDA_NAPI"
 #define LOG_FILE_ID LOG_FILE_CDA_NAPI_HELPER

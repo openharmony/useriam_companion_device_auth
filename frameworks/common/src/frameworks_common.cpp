@@ -13,7 +13,7 @@
  * limitations under the License.
  */
 
-#include "binding_helper.h"
+#include "frameworks_common.h"
 
 #include "accesstoken_kit.h"
 #include "iam_check.h"

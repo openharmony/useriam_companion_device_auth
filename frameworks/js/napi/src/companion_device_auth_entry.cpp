@@ -19,11 +19,11 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
-#include "binding_helper.h"
 #include "common_defines.h"
 #include "companion_device_auth_client.h"
 #include "companion_device_auth_common_defines.h"
 #include "companion_device_auth_napi_helper.h"
+#include "frameworks_common.h"
 #include "napi_device_select_callback.h"
 #include "napi_passcode_prompt_callback.h"
 #include "status_monitor.h"

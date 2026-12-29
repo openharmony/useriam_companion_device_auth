@@ -20,8 +20,8 @@
 
 #include "ani_device_select_callback.h"
 #include "ani_passcode_prompt_callback.h"
-#include "binding_helper.h"
 #include "companion_device_auth_ani_helper.h"
+#include "frameworks_common.h"
 #include "ohos.userIAM.companionDeviceAuth.impl.hpp"
 #include "status_monitor.h"
 

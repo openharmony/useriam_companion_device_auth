@@ -13,8 +13,8 @@
  * limitations under the License.
  */
 
-#ifndef COMPANION_DEVICE_AUTH_BINDING_HELPER_H
-#define COMPANION_DEVICE_AUTH_BINDING_HELPER_H
+#ifndef COMPANION_DEVICE_AUTH_FRAMEWORKS_COMMON_H
+#define COMPANION_DEVICE_AUTH_FRAMEWORKS_COMMON_H
 
 #include <memory>
 #include <optional>
