@@ -20,10 +20,10 @@
 #include "iam_check.h"
 #include "iam_logger.h"
 
-#include "binding_helper.h"
 #include "cda_scope_guard.h"
 #include "common_defines.h"
 #include "companion_device_auth_napi_helper.h"
+#include "frameworks_common.h"
 
 #define LOG_TAG "CDA_NAPI"
 #define LOG_FILE_ID LOG_FILE_NAPI_DEVICE_SELECT_CALLBACK

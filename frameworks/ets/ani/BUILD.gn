@@ -68,7 +68,7 @@ taihe_shared_library("companiondeviceauth_ani") {
 
   deps = [
     ":companion_device_auth_taihe",
-    "${companion_device_auth_path}/frameworks/common:companion_device_auth_binding_helper",
+    "${companion_device_auth_path}/frameworks/common:companion_device_auth_frameworks_common",
     "${companion_device_auth_path}/frameworks/native/client:companion_device_auth_client",
   ]
   taihe_generated_file_path = "$taihe_generated_file_path"
