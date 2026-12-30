@@ -37,7 +37,6 @@
 #include "adapter_manager.h"
 #include "base_service_core.h"
 #include "base_service_initializer.h"
-#include "cda_scope_guard.h"
 #include "common_defines.h"
 #include "companion_manager_impl.h"
 #include "cross_device_comm_manager_impl.h"
@@ -79,7 +78,8 @@ namespace {
             [](const std::shared_ptr<SubscriptionManager> &subscriptionManager,
                 const std::vector<BusinessId> &hostSupportedBusinessIds) -> std::shared_ptr<BaseServiceCore> {
                 return BaseServiceCore::Create(subscriptionManager, hostSupportedBusinessIds);
-            });
+            },
+            nullptr);
         ptr->SetWeakPtr(ptr);
         return ptr;
     }();
@@ -92,10 +92,11 @@ namespace {
 } // namespace
 
 CompanionDeviceAuthService::CompanionDeviceAuthService(BaseServiceInitializerCreator initializerCreator,
-    BaseServiceCoreCreator coreCreator)
+    BaseServiceCoreCreator coreCreator, CanStartChecker canStartChecker)
     : SystemAbility(SUBSYS_USERIAM_SYS_ABILITY_COMPANIONDEVICEAUTH, true),
       initializerCreator_(std::move(initializerCreator)),
-      coreCreator_(std::move(coreCreator))
+      coreCreator_(std::move(coreCreator)),
+      canStartChecker_(std::move(canStartChecker))
 {
 }
 
@@ -147,83 +148,79 @@ ErrCode CompanionDeviceAuthService::DispatchToCore(int32_t &resultCode, const ch
 void CompanionDeviceAuthService::OnStart()
 {
     IAM_LOGI("Start");
-    if (!TryMarkStarting()) {
-        return;
-    }
-
-    ScopeGuard isStartingGuard([this]() {
+    {
         std::lock_guard<std::mutex> lock(mutex_);
-        isStarting_ = false;
-    });
-
-    auto resultOpt = TaskRunnerManager::GetInstance().RunTaskOnResidentSync(
-        [initializerCreator = initializerCreator_, coreCreator = coreCreator_, cdaService = weakSelf_]()
-            -> std::pair<std::shared_ptr<BaseServiceInitializer>, std::shared_ptr<BaseServiceCore>> {
-            ENSURE_OR_RETURN_VAL(initializerCreator != nullptr && coreCreator != nullptr,
-                std::make_pair(nullptr, nullptr));
-            auto baseServiceInitializer = initializerCreator(cdaService);
-            ENSURE_OR_RETURN_VAL(baseServiceInitializer != nullptr, std::make_pair(nullptr, nullptr));
-
-            auto core = coreCreator(baseServiceInitializer->GetSubscriptionManager(),
-                baseServiceInitializer->GetHostSupportedBusinessIds());
-            ENSURE_OR_RETURN_VAL(core != nullptr, std::make_pair(nullptr, nullptr));
-            IAM_LOGI("created inner service");
-
-            RelativeTimer::GetInstance().PostTask(
-                []() { GetSystemParamManager().SetParam(CDA_IS_FUNCTION_READY_KEY, TRUE_STR); }, SET_PARAM_DELAY_MS);
-            return std::make_pair(baseServiceInitializer, core);
-        },
-        ON_START_WAIT_FOREVER_SEC);
-    if (!resultOpt.has_value()) {
-        IAM_LOGE("failed to create service - timeout");
-        return;
+        if (hasStarted_) {
+            IAM_LOGI("on start already triggered, skip");
+            return;
+        }
+        hasStarted_ = true;
     }
-
-    auto [baseServiceInitializer, core] = resultOpt.value();
-    if (baseServiceInitializer == nullptr || core == nullptr) {
-        IAM_LOGE("failed to create base service initializer or inner service");
-        return;
-    }
-
-    if (!SaveAndPublishService(baseServiceInitializer, core)) {
+    if (!TaskRunnerManager::GetInstance().PostTaskOnResident([this]() { RunCanStartChecker(); })) {
+        IAM_LOGE("failed to post can start check task to resident thread");
         return;
     }
     IAM_LOGI("End");
 }
 
-bool CompanionDeviceAuthService::TryMarkStarting()
+void CompanionDeviceAuthService::RunCanStartChecker()
 {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (baseServiceInitializer_ != nullptr || core_ != nullptr) {
-        IAM_LOGE("base service initializer or inner service already created");
-        return false;
+    bool checkPassed = canStartChecker_ == nullptr || canStartChecker_();
+    if (!checkPassed) {
+        IAM_LOGI("can start check not passed, wait for next round");
+        if (canStartCheckerSubscription_ != nullptr) {
+            return;
+        }
+        canStartCheckerSubscription_ = RelativeTimer::GetInstance().RegisterPeriodic(
+            [this]() {
+                if (!TaskRunnerManager::GetInstance().PostTaskOnResident([this]() { RunCanStartChecker(); })) {
+                    IAM_LOGE("failed to post can start check task to resident thread");
+                }
+            },
+            CAN_START_CHECK_INTERVAL_MS);
+        if (canStartCheckerSubscription_ == nullptr) {
+            IAM_LOGE("failed to register can start check timer");
+        }
+        return;
     }
-    if (isStarting_) {
-        IAM_LOGE("on start is already in progress, skip concurrent start");
-        return false;
+
+    canStartCheckerSubscription_.reset();
+    IAM_LOGI("can start check passed");
+    if (!TaskRunnerManager::GetInstance().PostTaskOnResident([this]() { RunStartAction(); })) {
+        IAM_LOGE("failed to post start action task to resident thread");
     }
-    isStarting_ = true;
-    return true;
 }
 
-bool CompanionDeviceAuthService::SaveAndPublishService(
-    const std::shared_ptr<BaseServiceInitializer> &baseServiceInitializer, const std::shared_ptr<BaseServiceCore> &core)
+void CompanionDeviceAuthService::RunStartAction()
 {
+    std::shared_ptr<BaseServiceInitializer> baseServiceInitializer;
+    std::shared_ptr<BaseServiceCore> core;
+    if (initializerCreator_ != nullptr && coreCreator_ != nullptr) {
+        baseServiceInitializer = initializerCreator_(weakSelf_);
+        if (baseServiceInitializer != nullptr) {
+            core = coreCreator_(baseServiceInitializer->GetSubscriptionManager(),
+                baseServiceInitializer->GetHostSupportedBusinessIds());
+        }
+    }
+    if (core == nullptr) {
+        IAM_LOGE("failed to create base service initializer or inner service");
+        return;
+    }
+    IAM_LOGI("created inner service");
+
+    RelativeTimer::GetInstance().PostTask(
+        []() { GetSystemParamManager().SetParam(CDA_IS_FUNCTION_READY_KEY, TRUE_STR); }, SET_PARAM_DELAY_MS);
+
     {
         std::lock_guard<std::mutex> lock(mutex_);
         baseServiceInitializer_ = baseServiceInitializer;
         core_ = core;
     }
-    auto sharedPtr = weakSelf_.promote();
-    ENSURE_OR_RETURN_VAL(sharedPtr != nullptr, false);
-    if (!Publish(sharedPtr)) {
+    if (!Publish(this)) {
         IAM_LOGE("fail to publish companion device auth service");
-        std::lock_guard<std::mutex> lock(mutex_);
-        core_.reset();
-        baseServiceInitializer_.reset();
-        return false;
+        return;
     }
-    return true;
+    IAM_LOGI("start action complete, service published");
 }
 
 void CompanionDeviceAuthService::OnStop()

@@ -35,6 +35,7 @@
 #include "common_defines.h"
 #include "companion_device_auth_stub.h"
 #include "service_common.h"
+#include "subscription.h"
 #include "subscription_manager.h"
 
 namespace OHOS {
@@ -49,11 +50,14 @@ using BaseServiceCoreCreator = std::function<std::shared_ptr<BaseServiceCore>(
     const std::shared_ptr<SubscriptionManager> &, const std::vector<BusinessId> &hostSupportedBusinessIds)>;
 // clang-format on
 
+using CanStartChecker = std::function<bool()>;
+
 class CompanionDeviceAuthService : public SystemAbility, public CompanionDeviceAuthStub, public NoCopyable {
     DECLARE_SYSTEM_ABILITY(CompanionDeviceAuthService);
 
 public:
-    CompanionDeviceAuthService(BaseServiceInitializerCreator initializerCreator, BaseServiceCoreCreator coreCreator);
+    CompanionDeviceAuthService(BaseServiceInitializerCreator initializerCreator, BaseServiceCoreCreator coreCreator,
+        CanStartChecker canStartChecker);
     ~CompanionDeviceAuthService() override = default;
 
     ErrCode SubscribeAvailableDeviceStatus(int32_t localUserId,
@@ -90,10 +94,10 @@ protected:
 
 private:
     bool CheckPermission(const std::string &permission, int32_t &resultCode);
-    bool TryMarkStarting();
-    bool SaveAndPublishService(const std::shared_ptr<BaseServiceInitializer> &baseServiceInitializer,
-        const std::shared_ptr<BaseServiceCore> &core);
     std::shared_ptr<BaseServiceCore> GetCore();
+
+    void RunCanStartChecker();
+    void RunStartAction();
 
     template <typename Fn>
     ErrCode DispatchToCore(int32_t &resultCode, const char *name, Fn &&fn);
@@ -101,12 +105,15 @@ private:
     std::shared_ptr<BaseServiceCore> core_;
     std::shared_ptr<BaseServiceInitializer> baseServiceInitializer_;
     std::mutex mutex_;
-    bool isStarting_ = false;
+    bool hasStarted_ = false;
     wptr<IRemoteObject> weakSelf_;
+
+    std::unique_ptr<Subscription> canStartCheckerSubscription_;
 
     // Function pointers for Creator methods (for dependency injection)
     BaseServiceInitializerCreator initializerCreator_;
     BaseServiceCoreCreator coreCreator_;
+    CanStartChecker canStartChecker_;
 };
 } // namespace CompanionDeviceAuth
 } // namespace UserIam

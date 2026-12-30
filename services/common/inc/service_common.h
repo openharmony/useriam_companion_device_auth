@@ -478,7 +478,7 @@ constexpr uint32_t TOKEN_ADD_COMPANION_NOT_WORN_TIMEOUT_MS = 5 * 60 * 1000; // 5
 constexpr uint32_t IDM_ADD_TEMPLATE_TIMEOUT_MS = 30 * 1000;                 // 30 seconds
 constexpr uint64_t CONNECTION_KEEP_ALIVE_IDLE_THRESHOLD_MS = 10 * 1000;     // 10 seconds
 constexpr uint32_t CONNECTION_IDLE_MONITOR_INTERVAL_MS = 10 * 1000;         // 10 seconds
-constexpr uint32_t ON_START_WAIT_FOREVER_SEC = UINT32_MAX;
+constexpr uint32_t CAN_START_CHECK_INTERVAL_MS = 1000;
 constexpr uint32_t SET_PARAM_DELAY_MS = 100; // 100ms
 constexpr size_t MAX_MESSAGE_SIZE = 20000;
 // Mirror pins (see the block above the ProtocolId enum for the Rust-side anchors).
