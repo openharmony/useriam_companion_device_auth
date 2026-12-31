@@ -77,33 +77,12 @@ fn create_valid_init_key_negotiation_reply(challenge: u64) -> Vec<u8> {
     reply.encode(ProcessorType::Default).unwrap()
 }
 
-fn create_begin_add_host_binding_reply_with_selected_algorithms(
+fn create_valid_begin_add_host_binding_reply(
     device_id: &str,
     user_id: i32,
     protocol: &[u16],
     capability: &[u16],
     esl: i32,
-    selected_algorithms: SelectedAlgorithms,
-) -> Vec<u8> {
-    create_begin_add_host_binding_reply_with_companion_algorithms(
-        device_id,
-        user_id,
-        protocol,
-        capability,
-        esl,
-        selected_algorithms,
-        crate::common::algorithm::get_supported_algorithms(),
-    )
-}
-
-fn create_begin_add_host_binding_reply_with_companion_algorithms(
-    device_id: &str,
-    user_id: i32,
-    protocol: &[u16],
-    capability: &[u16],
-    esl: i32,
-    selected_algorithms: SelectedAlgorithms,
-    companion_supported_algorithms: crate::common::algorithm::CryptoAlgorithms,
 ) -> Vec<u8> {
     let reply_info = SecBeginAddHostBindingReplyPlain {
         device_id: device_id.to_string(),
@@ -113,38 +92,11 @@ fn create_begin_add_host_binding_reply_with_companion_algorithms(
         challenge: 0,
         companion_reply_protocol_list: protocol.to_vec(),
         companion_capability_list: capability.to_vec(),
-        selected_algorithms,
-        companion_supported_algorithms,
     };
 
     let encrypt_data = reply_info.encode().unwrap();
     let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
     reply.encode(ProcessorType::Default).unwrap()
-}
-
-// Selected algorithms must equal the selection recomputed from the negotiated
-// sections, i.e. the first entry of each supported list (the v1 algorithm set).
-fn create_valid_begin_add_host_binding_reply(
-    device_id: &str,
-    user_id: i32,
-    protocol: &[u16],
-    capability: &[u16],
-    esl: i32,
-) -> Vec<u8> {
-    create_begin_add_host_binding_reply_with_selected_algorithms(
-        device_id,
-        user_id,
-        protocol,
-        capability,
-        esl,
-        SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-    )
 }
 
 // Malformed reply: the binding reply carries no capability attribute at all.
@@ -157,30 +109,6 @@ fn create_begin_add_host_binding_reply_without_capability(device_id: &str, user_
     attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 0);
     attribute.set_u64(AttributeKey::AttrHostChallenge, 0);
     attribute.set_u16_vec(AttributeKey::AttrProtocolList, protocol);
-
-    let encrypt_data = attribute.to_bytes().unwrap();
-    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
-    reply.encode(ProcessorType::Default).unwrap()
-}
-
-// Legacy layout (2026-10-14 baseline companion) 0x0303 encrypted reply: legacy fields only (no
-// selected-algorithm restatement, no support lists, no maxAtl).
-fn create_old_format_begin_add_host_binding_reply(
-    device_id: &str,
-    user_id: i32,
-    protocol: &[u16],
-    capability: &[u16],
-    esl: i32,
-) -> Vec<u8> {
-    let mut attribute = Attribute::new();
-    attribute.set_string(AttributeKey::AttrDeviceId, device_id.to_string());
-    attribute.set_i32(AttributeKey::AttrUserId, user_id);
-    attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
-    attribute.set_i32(AttributeKey::AttrEsl, esl);
-    attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 0);
-    attribute.set_u64(AttributeKey::AttrHostChallenge, 0);
-    attribute.set_u16_vec(AttributeKey::AttrProtocolList, protocol);
-    attribute.set_u16_vec(AttributeKey::AttrCapabilityList, capability);
 
     let encrypt_data = attribute.to_bytes().unwrap();
     let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
@@ -1137,183 +1065,6 @@ fn host_add_companion_request_end_test_protocol_recompute_divergence_rejected() 
     let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::ProtocolNegotiationFailed));
-}
-
-// A tampered selected-algorithms echo (not matching the plaintext key nego reply) fails with
-// 20015 regardless of the negotiated protocol: a V1 (2026-10-14 baseline) peer restates nothing
-// and is verified over the legacy defaults instead.
-#[test]
-fn host_add_companion_request_end_test_selected_algorithms_mismatch() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_selected_algorithms_mismatch start");
-
-    mock_set_crypto_engine();
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 2 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_2];
-
-    let sec_message = create_begin_add_host_binding_reply_with_selected_algorithms(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_2],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        SelectedAlgorithms {
-            ka_algorithm: UNOFFERED_ALGORITHM,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_2,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
-// The recompute candidate set is host ∩ companion: an announced set with no overlap fails with
-// 20015 regardless of the negotiated protocol (the V1 old-format peer is verified over the
-// legacy defaults, see the tolerated test below).
-#[test]
-fn host_add_companion_request_end_test_companion_support_set_without_intersection_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_companion_support_set_without_intersection_rejected start");
-
-    mock_set_crypto_engine();
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 2 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_2];
-
-    let sec_message = create_begin_add_host_binding_reply_with_companion_algorithms(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_2],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-        crate::common::algorithm::CryptoAlgorithms {
-            ka_algorithms: vec![UNOFFERED_ALGORITHM],
-            kdf_algorithms: vec![KdfAlgoType::HkdfSha256 as u16],
-            aead_algorithms: vec![AeadAlgoType::Aes256Gcm as u16],
-            mac_algorithms: vec![MacAlgoType::HmacSha256 as u16],
-        },
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_2,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
-// Legacy layout (2026-10-14 baseline companion) 0x0303 encrypted reply restates neither the
-// selected algorithm nor the support lists: the absent fields decode to the legacy defaults,
-// the verification runs over them and the binding completes under legacy behavior
-// (AGENTS.md rules 2/12).
-#[test]
-fn host_add_companion_request_end_test_old_format_v1_tolerated() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_old_format_v1_tolerated start");
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
-    mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
-    mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
-        Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
-    });
-    mock_crypto_engine.expect_ed25519_sign().returning(|_, bytes| Ok(bytes.to_vec()));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-    mock_set_misc_manager();
-    mock_set_time_keeper();
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
-    mock_companion_device_db_manager.expect_add().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_set_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_read_sk().returning(|| {
-        Ok(vec![CompanionDeviceSk {
-            processor_type: ProcessorType::Default,
-            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-        }])
-    });
-    let added_companion_devices = mock_companion_device_db_manager.added_companion_devices();
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 1 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_1];
-    request.acl = AuthCapabilityLevel::Acl2;
-
-    let sec_message = create_old_format_begin_add_host_binding_reply(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_1],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_1,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Ok(()));
-    // SK rows keep the section algorithms negotiated over the plaintext 0x0301 channel.
-    assert_eq!(added_companion_devices.borrow().len(), 1);
-    assert_eq!(added_companion_devices.borrow()[0].enrolled_protocol_id, PROTOCOL_VERSION_1);
 }
 
 // The companion announces its local set as-is; values beyond the host offer are cut by the
@@ -2407,11 +2158,6 @@ fn host_add_companion_request_end_test_empty_reply_protocol_list_rejected() {
 
 // ===================== protocol V2 binding-signature tests =====================
 
-fn create_begin_add_host_binding_reply_with_encrypt_data(encrypt_data: Vec<u8>) -> Vec<u8> {
-    let reply = SecBeginAddHostBindingReply { tag: [2u8; AES_GCM_TAG_SIZE], iv: [3u8; AES_GCM_IV_SIZE], encrypt_data };
-    reply.encode(ProcessorType::Default).unwrap()
-}
-
 fn create_init_key_negotiation_reply_with_binding_signature_selection(binding_signature_algorithm: Option<u16>) -> Vec<u8> {
     let reply = SecInitKeyNegotiationReply {
         selected_algorithms: SelectedAlgorithms {
@@ -2434,56 +2180,11 @@ fn create_binding_signature_key_pair() -> KeyPair {
     KeyPair { pub_key, pri_key: vec![8u8; BINDING_SIGNATURE_PRI_KEY_LEN].into() }
 }
 
-// Per-section snapshot after adopting the companion's binding-signature selection: the reply
-// decode carries it on every section (and the request-level summary).
+// Per-section snapshot after adopting the companion's binding-signature selection.
 fn create_binding_signature_key_negotiation_param() -> KeyNegotiationParam {
     let mut param = create_key_negotiation_param();
     param.selected_algorithms.binding_signature_algorithm = Some(P256);
     param
-}
-
-fn create_begin_add_host_binding_reply_with_binding_signature(
-    device_id: &str,
-    user_id: i32,
-    protocol: &[u16],
-    capability: &[u16],
-    esl: i32,
-) -> Vec<u8> {
-    create_begin_add_host_binding_reply_with_selected_algorithms(
-        device_id,
-        user_id,
-        protocol,
-        capability,
-        esl,
-        // The 0x0302 reply restates the binding-signature selection like the four roles.
-        SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: Some(P256),
-        },
-    )
-}
-
-// Injects a mismatched algorithm restatement into the encrypted reply payload by hand to
-// prove the host rejects any value that disagrees with the adopted selection.
-fn create_begin_add_host_binding_reply_with_foreign_alg_attribute(
-    device_id: &str,
-    user_id: i32,
-    protocol: &[u16],
-    capability: &[u16],
-    esl: i32,
-    alg_id: u16,
-) -> Vec<u8> {
-    let reply = SecBeginAddHostBindingReply::decode(
-        &create_begin_add_host_binding_reply_with_binding_signature(device_id, user_id, protocol, capability, esl),
-        ProcessorType::Default,
-    )
-    .unwrap();
-    let mut attribute = Attribute::try_from_bytes(&reply.encrypt_data).unwrap();
-    attribute.set_u16(AttributeKey::AttrBindingSignatureAlgoId, alg_id);
-    create_begin_add_host_binding_reply_with_encrypt_data(attribute.to_bytes().unwrap())
 }
 
 #[test]
@@ -2777,78 +2478,6 @@ fn host_add_companion_request_begin_test_binding_signature_generate_key_pair_fai
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
-// The 0x0302 encrypted reply restates the binding-signature selection; a restated value that
-// disagrees with the adopted selection fails the enroll (first comparison of the machinery).
-#[test]
-fn host_add_companion_request_end_test_binding_signature_reply_restatement_mismatch_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_binding_signature_reply_restatement_mismatch_rejected start");
-
-    mock_set_time_keeper();
-    mock_set_misc_manager();
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
-    mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
-    mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
-        Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
-    });
-    mock_crypto_engine.expect_ed25519_sign().returning(|_, bytes| Ok(bytes.to_vec()));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
-    mock_companion_device_db_manager.expect_add().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_set_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_read_sk().returning(|| {
-        Ok(vec![CompanionDeviceSk {
-            processor_type: ProcessorType::Default,
-            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-        }])
-    });
-    mock_companion_device_db_manager.expect_write_binding_signature_key().returning(|| Ok(()));
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 2 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_binding_signature_key_negotiation_param());
-    request.acl = AuthCapabilityLevel::Acl2;
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_2];
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.selected_algorithms.binding_signature_algorithm = Some(P256);
-    request.binding_signature_key_pair = Some(create_binding_signature_key_pair());
-
-    // The reply restates a value that disagrees with the adopted selection.
-    let sec_message = create_begin_add_host_binding_reply_with_foreign_alg_attribute(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_2],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        P256 + 1,
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_2,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    assert_eq!(request.end(param), Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
 #[test]
 fn host_add_companion_request_end_test_binding_signature_store_key_success() {
     let _guard = ut_registry_guard!();
@@ -2894,7 +2523,7 @@ fn host_add_companion_request_end_test_binding_signature_store_key_success() {
     request.selected_algorithms.binding_signature_algorithm = Some(P256);
     request.binding_signature_key_pair = Some(create_binding_signature_key_pair());
 
-    let sec_message = create_begin_add_host_binding_reply_with_binding_signature(
+    let sec_message = create_valid_begin_add_host_binding_reply(
         "companion_device",
         100,
         &[PROTOCOL_VERSION_2],
@@ -2951,7 +2580,7 @@ fn host_add_companion_request_end_test_binding_signature_store_key_fail() {
     request.selected_algorithms.binding_signature_algorithm = Some(P256);
     request.binding_signature_key_pair = Some(create_binding_signature_key_pair());
 
-    let sec_message = create_begin_add_host_binding_reply_with_binding_signature(
+    let sec_message = create_valid_begin_add_host_binding_reply(
         "companion_device",
         100,
         &[PROTOCOL_VERSION_2],
@@ -3075,7 +2704,7 @@ fn host_add_companion_request_end_test_binding_signature_key_length_invalid() {
     // Mock key pair lengths do not match the binding-signature algorithm's key sizes.
     request.binding_signature_key_pair = Some(create_mock_key_pair());
 
-    let sec_message = create_begin_add_host_binding_reply_with_binding_signature(
+    let sec_message = create_valid_begin_add_host_binding_reply(
         "companion_device",
         100,
         &[PROTOCOL_VERSION_2],
@@ -3099,10 +2728,8 @@ fn host_add_companion_request_end_test_binding_signature_key_length_invalid() {
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
-// Full V2 chain: the 0x0301 reply and the 0x0302 encrypted echo both carry the
-// binding-signature selection; the enroll must succeed and persist a V2 device row
-// together with the sign key pair. Before the binding-signature axis was excluded from
-// the recomputed expectation this configuration always failed with 20015.
+// Full V2 chain: the 0x0301 reply carries the binding-signature selection; the enroll must
+// succeed and persist a V2 device row together with the sign key pair.
 #[test]
 fn host_add_companion_request_end_test_binding_signature_v2_full_chain_success() {
     let _guard = ut_registry_guard!();
@@ -3168,8 +2795,8 @@ fn host_add_companion_request_end_test_binding_signature_v2_full_chain_success()
     assert!(request.begin(param).is_ok());
     assert_eq!(request.selected_algorithms.binding_signature_algorithm, Some(P256));
 
-    // end(): the 0x0302 encrypted payload echoes the same selection.
-    let sec_message = create_begin_add_host_binding_reply_with_binding_signature(
+    // end(): the 0x0302 encrypted reply completes the enroll.
+    let sec_message = create_valid_begin_add_host_binding_reply(
         "",
         0,
         &[PROTOCOL_VERSION_2],
@@ -3268,7 +2895,7 @@ fn host_add_companion_request_end_test_v1_protocol_with_binding_signature_reject
     request.selected_algorithms.binding_signature_algorithm = Some(P256);
     request.binding_signature_key_pair = Some(create_binding_signature_key_pair());
 
-    let sec_message = create_begin_add_host_binding_reply_with_binding_signature(
+    let sec_message = create_valid_begin_add_host_binding_reply(
         "companion_device",
         100,
         &[PROTOCOL_VERSION_1],
@@ -3290,184 +2917,4 @@ fn host_add_companion_request_end_test_v1_protocol_with_binding_signature_reject
     let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
-// The selected-algorithms verification is not gated on the protocol version: a V1-binding
-// companion that restates a selected algorithm disagreeing with the plaintext key nego reply
-// fails with 20015 like its V2 counterpart.
-#[test]
-fn host_add_companion_request_end_test_v1_selected_algorithms_mismatch_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_v1_selected_algorithms_mismatch_rejected start");
-
-    mock_set_crypto_engine();
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 1 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_1];
-
-    let sec_message = create_begin_add_host_binding_reply_with_selected_algorithms(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_1],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        SelectedAlgorithms {
-            ka_algorithm: UNOFFERED_ALGORITHM,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_1,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
-// The support-set recompute runs for V1 too: a restated companion set with no overlap with the
-// host table leaves no candidates and fails with 20015.
-#[test]
-fn host_add_companion_request_end_test_v1_companion_support_set_without_intersection_rejected() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_v1_companion_support_set_without_intersection_rejected start");
-
-    mock_set_crypto_engine();
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 1 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_1];
-
-    let sec_message = create_begin_add_host_binding_reply_with_companion_algorithms(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_1],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-        crate::common::algorithm::CryptoAlgorithms {
-            ka_algorithms: vec![UNOFFERED_ALGORITHM],
-            kdf_algorithms: vec![KdfAlgoType::HkdfSha256 as u16],
-            aead_algorithms: vec![AeadAlgoType::Aes256Gcm as u16],
-            mac_algorithms: vec![MacAlgoType::HmacSha256 as u16],
-        },
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_1,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
-// A V1-binding companion that restates the honest selection over the full support lists passes
-// the unconditional verification and the binding completes.
-#[test]
-fn host_add_companion_request_end_test_v1_restatement_honest_completes() {
-    let _guard = ut_registry_guard!();
-    log_i!("host_add_companion_request_end_test_v1_restatement_honest_completes start");
-
-    let mut mock_crypto_engine = MockCryptoEngine::new();
-    mock_crypto_engine.expect_secure_random().returning(|_buf| Ok(()));
-    mock_crypto_engine.expect_hkdf().returning(|_, _| Ok(Vec::new()));
-    mock_crypto_engine.expect_aes_gcm_decrypt().returning(|ciphertext| Ok(ciphertext.to_vec()));
-    mock_crypto_engine.expect_aes_gcm_encrypt().returning(|data, _| {
-        Ok(AesGcmResult { ciphertext: data.to_vec(), authentication_tag: [0u8; AES_GCM_TAG_SIZE] })
-    });
-    mock_crypto_engine.expect_ed25519_sign().returning(|_, bytes| Ok(bytes.to_vec()));
-    CryptoEngineRegistry::set(Box::new(mock_crypto_engine));
-    mock_set_misc_manager();
-    mock_set_time_keeper();
-
-    let mut mock_companion_device_db_manager = MockCompanionDeviceDbManager::new();
-    mock_companion_device_db_manager.expect_generate_unique_template_id().returning(|| Ok(TemplateId(123)));
-    mock_companion_device_db_manager.expect_add().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_set_token().returning(|| Ok(()));
-    mock_companion_device_db_manager.expect_read_sk().returning(|| {
-        Ok(vec![CompanionDeviceSk {
-            processor_type: ProcessorType::Default,
-            sk: SecretBox::new([0u8; SHARE_KEY_LEN]),
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-        }])
-    });
-    let added_companion_devices = mock_companion_device_db_manager.added_companion_devices();
-    CompanionDeviceDbManagerRegistry::set(Box::new(mock_companion_device_db_manager));
-
-    let input = HostGetInitKeyNegotiationInputFfi { request_id: 1, secure_protocol_id: 1, selected_protocol_id: 1 };
-
-    let mut request = HostAddCompanionRequest::new(&input).unwrap();
-    request.add_companion_param.companion_device_key = create_device_key("companion_device", 100);
-    request.key_negotiation_param.push(create_key_negotiation_param());
-    request.host_capability_list = ALL_CAPABILITIES.to_vec();
-    request.host_protocol_id_list = vec![PROTOCOL_VERSION_1];
-    request.acl = AuthCapabilityLevel::Acl2;
-
-    let sec_message = create_begin_add_host_binding_reply_with_selected_algorithms(
-        "companion_device",
-        100,
-        &[PROTOCOL_VERSION_1],
-        ALL_CAPABILITIES,
-        ExecutorSecurityLevel::Esl2 as i32,
-        SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-    );
-    let end_input = HostEndAddCompanionInputFfi {
-        request_id: 1,
-        companion_status: PersistedCompanionStatusFfi {
-            enrolled_protocol_id: PROTOCOL_VERSION_1,
-            ..Default::default()
-        },
-        secure_protocol_id: 1,
-        supported_business_ids: Int32Array64Ffi::default(),
-        sec_message: DataArray1024Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = HostEndAddCompanionOutputFfi::default();
-    let param = RequestParam::HostEndAddCompanion(&end_input, &mut output);
-    let result = request.end(param);
-    assert_eq!(result, Ok(()));
-    assert_eq!(added_companion_devices.borrow().len(), 1);
-    assert_eq!(added_companion_devices.borrow()[0].enrolled_protocol_id, PROTOCOL_VERSION_1);
 }

@@ -706,51 +706,6 @@ fn sec_init_key_negotiation_reply_no_binding_signature_v1_test() {
     assert_eq!(decoded.selected_algorithms.binding_signature_algorithm, Some(0));
 }
 
-// The binding-signature restatement of the binding reply is optional: a None selection (V1)
-// encodes without the key and decodes back to None; a carried selection round-trips.
-#[test]
-fn sec_begin_add_host_binding_reply_plain_binding_signature_round_trip() {
-    let _guard = ut_registry_guard!();
-    log_i!("sec_begin_add_host_binding_reply_plain_binding_signature_round_trip start");
-
-    let make_info = |binding_signature_algorithm: Option<u16>| SecBeginAddHostBindingReplyPlain {
-        device_id: "device".to_string(),
-        user_key: UserKey { user_id: 100, sub_profile_id: 0 },
-        esl: 0,
-        track_ability_level: 0,
-        challenge: 42,
-        companion_reply_protocol_list: vec![1],
-        companion_capability_list: vec![1],
-        selected_algorithms: SelectedAlgorithms {
-            ka_algorithm: 1,
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-            binding_signature_algorithm,
-        },
-        companion_supported_algorithms: CryptoAlgorithms {
-            ka_algorithms: vec![1],
-            kdf_algorithms: vec![1],
-            aead_algorithms: vec![1],
-            mac_algorithms: vec![1],
-        },
-    };
-
-    // Legacy format: None selection (V1) puts no AttrBindingSignatureAlgoId on the wire.
-    let message = make_info(None).encode().unwrap();
-    let attribute = Attribute::try_from_bytes(&message).unwrap();
-    assert!(attribute.get_u16(AttributeKey::AttrBindingSignatureAlgoId).is_err());
-    let decoded = SecBeginAddHostBindingReplyPlain::decode(&message).unwrap();
-    assert_eq!(*decoded, make_info(None));
-
-    // A carried selection round-trips like the four roles.
-    let message = make_info(Some(P256)).encode().unwrap();
-    let attribute = Attribute::try_from_bytes(&message).unwrap();
-    assert_eq!(attribute.get_u16(AttributeKey::AttrBindingSignatureAlgoId).unwrap(), P256);
-    let decoded = SecBeginAddHostBindingReplyPlain::decode(&message).unwrap();
-    assert_eq!(*decoded, make_info(Some(P256)));
-}
-
 #[test]
 fn sec_begin_add_host_binding_reply_plain_capability_list_round_trip() {
     let _guard = ut_registry_guard!();
@@ -764,74 +719,17 @@ fn sec_begin_add_host_binding_reply_plain_capability_list_round_trip() {
         challenge: 5,
         companion_reply_protocol_list: vec![1],
         companion_capability_list,
-        selected_algorithms: crate::common::algorithm::SelectedAlgorithms {
-            ka_algorithm: 1,
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-            binding_signature_algorithm: None,
-        },
-        companion_supported_algorithms: crate::common::algorithm::CryptoAlgorithms {
-            ka_algorithms: vec![1],
-            kdf_algorithms: vec![1],
-            aead_algorithms: vec![1],
-            mac_algorithms: vec![1],
-        },
     };
 
     let encoded = make_info(vec![]).encode().unwrap();
     let decoded = crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(&encoded).unwrap();
     assert_eq!(decoded.companion_capability_list, vec![]);
-    assert_eq!(
-        decoded.selected_algorithms,
-        crate::common::algorithm::SelectedAlgorithms {
-            ka_algorithm: 1,
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-            binding_signature_algorithm: None,
-        }
-    );
 
     let encoded = make_info(vec![2, 1, 2]).encode().unwrap();
     let decoded = crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(&encoded).unwrap();
     assert_eq!(decoded.companion_capability_list, vec![2, 1, 2]);
 
-    // Capability present, confirmation keys omitted: the legacy (2026-10-14 baseline) format
-    // decodes with the legacy hardcoded algorithm set as defaults.
-    let mut attribute = crate::utils::Attribute::new();
-    attribute.set_string(crate::utils::AttributeKey::AttrDeviceId, crate::String::from("device"));
-    attribute.set_i32(crate::utils::AttributeKey::AttrUserId, 1);
-    attribute.set_i32(crate::utils::AttributeKey::AttrSubProfileId, 0);
-    attribute.set_i32(crate::utils::AttributeKey::AttrEsl, 3);
-    attribute.set_i32(crate::utils::AttributeKey::AttrTrackAbilityLevel, 4);
-    attribute.set_u64(crate::utils::AttributeKey::AttrHostChallenge, 5);
-    attribute.set_u16_vec(crate::utils::AttributeKey::AttrProtocolList, &[1]);
-    attribute.set_u16_vec(crate::utils::AttributeKey::AttrCapabilityList, &[1]);
-    let decoded =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(attribute.to_bytes().unwrap().as_slice())
-            .unwrap();
-    assert_eq!(
-        decoded.selected_algorithms,
-        crate::common::algorithm::SelectedAlgorithms {
-            ka_algorithm: 1,
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-            binding_signature_algorithm: None,
-        }
-    );
-    assert_eq!(
-        decoded.companion_supported_algorithms,
-        crate::common::algorithm::CryptoAlgorithms {
-            ka_algorithms: vec![1],
-            kdf_algorithms: vec![1],
-            aead_algorithms: vec![1],
-            mac_algorithms: vec![1],
-        }
-    );
-
-    // Capability omitted: still fails to decode.
+    // Capability omitted: fails to decode.
     let mut attribute = crate::utils::Attribute::new();
     attribute.set_string(crate::utils::AttributeKey::AttrDeviceId, crate::String::from("device"));
     attribute.set_i32(crate::utils::AttributeKey::AttrUserId, 1);
@@ -843,121 +741,6 @@ fn sec_begin_add_host_binding_reply_plain_capability_list_round_trip() {
     let result =
         crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(attribute.to_bytes().unwrap().as_slice());
     assert_eq!(result, Err(crate::common::constants::ErrorCode::GeneralError));
-}
-
-// The algorithm restatement and support lists are optional (new fields of the 2026-11 format):
-// the legacy 2026-10-14 baseline inner carries none of them and decodes with the legacy
-// hardcoded algorithm set as defaults (AGENTS rule 12: old-format decode case).
-#[test]
-fn sec_begin_add_host_binding_reply_plain_old_format_algorithm_fields_optional() {
-    let _guard = ut_registry_guard!();
-    log_i!("sec_begin_add_host_binding_reply_plain_old_format_algorithm_fields_optional start");
-
-    let mut attribute = Attribute::new();
-    attribute.set_string(AttributeKey::AttrDeviceId, crate::String::from("device"));
-    attribute.set_i32(AttributeKey::AttrUserId, 1);
-    attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
-    attribute.set_i32(AttributeKey::AttrEsl, 3);
-    attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 4);
-    attribute.set_u64(AttributeKey::AttrHostChallenge, 5);
-    attribute.set_u16_vec(AttributeKey::AttrProtocolList, &[1]);
-    attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &[1]);
-    let decoded =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(attribute.to_bytes().unwrap().as_slice())
-            .unwrap();
-    assert_eq!(
-        decoded.selected_algorithms,
-        crate::common::algorithm::SelectedAlgorithms {
-            ka_algorithm: 1,
-            kdf_algorithm: 1,
-            aead_algorithm: 1,
-            mac_algorithm: 1,
-            binding_signature_algorithm: None,
-        }
-    );
-    assert_eq!(
-        decoded.companion_supported_algorithms,
-        crate::common::algorithm::CryptoAlgorithms {
-            ka_algorithms: vec![1],
-            kdf_algorithms: vec![1],
-            aead_algorithms: vec![1],
-            mac_algorithms: vec![1],
-        }
-    );
-}
-
-// Optional fields fall back to legacy defaults only when ABSENT: a present attribute with a
-// malformed length must fail the decode instead of silently restoring the old value.
-#[test]
-fn sec_begin_add_host_binding_reply_plain_selected_algorithm_present_with_wrong_length_fails() {
-    let _guard = ut_registry_guard!();
-    log_i!("sec_begin_add_host_binding_reply_plain_selected_algorithm_present_with_wrong_length_fails start");
-
-    let mut attribute = Attribute::new();
-    attribute.set_string(AttributeKey::AttrDeviceId, crate::String::from("device"));
-    attribute.set_i32(AttributeKey::AttrUserId, 1);
-    attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
-    attribute.set_i32(AttributeKey::AttrEsl, 3);
-    attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 4);
-    attribute.set_u64(AttributeKey::AttrHostChallenge, 5);
-    attribute.set_u16_vec(AttributeKey::AttrProtocolList, &[1]);
-    attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &[1]);
-    // Odd-length buffer cannot be a u16.
-    attribute.set_u8_slice(AttributeKey::AttrKaAlgoList, &[1u8, 2u8, 3u8]);
-    let result =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(attribute.to_bytes().unwrap().as_slice());
-    assert!(result.is_err());
-}
-
-#[test]
-fn sec_begin_add_host_binding_reply_plain_support_list_present_with_wrong_length_fails() {
-    let _guard = ut_registry_guard!();
-    log_i!("sec_begin_add_host_binding_reply_plain_support_list_present_with_wrong_length_fails start");
-
-    let mut attribute = Attribute::new();
-    attribute.set_string(AttributeKey::AttrDeviceId, crate::String::from("device"));
-    attribute.set_i32(AttributeKey::AttrUserId, 1);
-    attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
-    attribute.set_i32(AttributeKey::AttrEsl, 3);
-    attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 4);
-    attribute.set_u64(AttributeKey::AttrHostChallenge, 5);
-    attribute.set_u16_vec(AttributeKey::AttrProtocolList, &[1]);
-    attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &[1]);
-    attribute.set_u8_slice(AttributeKey::AttrKdfAlgoSupportList, &[9u8]);
-    let result =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(attribute.to_bytes().unwrap().as_slice());
-    assert!(result.is_err());
-}
-
-// The binding signature algorithm id keeps the absent-vs-explicit-zero distinction on the wire.
-#[test]
-fn sec_begin_add_host_binding_reply_plain_binding_signature_absent_vs_explicit_zero() {
-    let _guard = ut_registry_guard!();
-    log_i!("sec_begin_add_host_binding_reply_plain_binding_signature_absent_vs_explicit_zero start");
-
-    let make_message = |algo: Option<u16>| {
-        let mut attribute = Attribute::new();
-        attribute.set_string(AttributeKey::AttrDeviceId, crate::String::from("device"));
-        attribute.set_i32(AttributeKey::AttrUserId, 1);
-        attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
-        attribute.set_i32(AttributeKey::AttrEsl, 3);
-        attribute.set_i32(AttributeKey::AttrTrackAbilityLevel, 4);
-        attribute.set_u64(AttributeKey::AttrHostChallenge, 5);
-        attribute.set_u16_vec(AttributeKey::AttrProtocolList, &[1]);
-        attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &[1]);
-        if let Some(algo) = algo {
-            attribute.set_u16(AttributeKey::AttrBindingSignatureAlgoId, algo);
-        }
-        attribute.to_bytes().unwrap()
-    };
-
-    let decoded =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(make_message(None).as_slice()).unwrap();
-    assert_eq!(decoded.selected_algorithms.binding_signature_algorithm, None);
-
-    let decoded =
-        crate::request::add_companion::add_companion_message::SecBeginAddHostBindingReplyPlain::decode(make_message(Some(0)).as_slice()).unwrap();
-    assert_eq!(decoded.selected_algorithms.binding_signature_algorithm, Some(0));
 }
 
 // The sub-profile id is optional for old companions: an absent key decodes as no sub-profile, while
