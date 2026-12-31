@@ -14,6 +14,7 @@
 | --- | --- |
 | 新增/修改对外 API | `interface/` → `frameworks/native/client/` → `frameworks/native/ipc/idl/` → `services/service_entry/`（四层贯通） |
 | 改请求生命周期/超时/取消 | 下方「请求与订阅生命周期」 |
+| 改客户端登记的退订/注销（frameworks/） | 下方「客户端吊销」 |
 | 跨线程调用/阻塞操作 | 下方「线程模型」 |
 | 定位跨设备交互 | `services/cross_device_interaction/<type>/` + `services/cross_device_comm/` + `services/cross_device_channels/` |
 | 改跨设备消息格式 | 下方「跨设备消息兼容」 |
@@ -175,6 +176,10 @@ TaskRunnerManager::GetInstance().PostOneShotTask("name", "ownerBundleName", Task
 1. **每个 Request 在自己的 `Destroy()` 里释放所有 Subscription 成员**——调基类 `Destroy()` 前 `xxxSubscription_.reset()`。`Destroy()` 必先于析构执行（`Remove` 从 `Destroy` 内 PostTask），从而把 cleanup 移出 erase 现场。各层各管各的：`OutboundRequest`/`InboundRequest::Destroy` 释放本层 subscription，派生类释放自己的；`BaseRequest::Destroy` 释放 `timeoutSubscription_`（经 `StopTimeout`）和上提到基类的 `deviceStatusSubscription_`，派生类不用再管这两个。`Destroy()` 为虚函数（`base_request.h` `virtual void Destroy()`），派生类覆写带 `override`、实现末尾调用基类版本；`Complete*` 里的非限定 `Destroy()` 经虚派发解析到最派生版本。
 2. **Subscription 的 cleanup lambda 只做本地 erase**（从所属 manager 容器移除/取消定时器后结束）。周边副作用（`ReconcileDevices`、`NotifySubscribers`、observer 增删、外部 sysparam 解注册等）必须用 `PostTaskOnResident` 延迟，并捕获**所属 manager** 的 `weak_from_this()`（不是 Request 的），manager 比单个 Request 长命故 late-safe。合规模板：`SystemSettingsManagerImpl::SubscribeSettingsChange`、`DeviceStatusManager::UnsubscribeDeviceStatus`。
 3. **容器清理现场不同步通知订阅者**：`clear()` / `erase()` 会就地析构元素，析构链里若同步走到订阅者通知，快照就在容器变更中途拍下（工具链 C++ 标准库的 `vector::clear()` 尾到头析构、`end()` 循环后才更新，遍历会读到已析构的槽位）。通知入口一律 `PostTaskOnResident` 延后投递（模板：`Companion::NotifySubscribers()`），快照在任务执行时才拍。
+
+### 客户端吊销
+
+- **先本地后远端，两层同序**：`CompanionDeviceAuthClientImpl` 的五处退订/注销和上层 `CallbackHolder::RemoveCallback`（NAPI/ANI 共用）都先摘本地登记，再尽力投递远端。返回值分档：client 如实回报远端结果；holder 本地摘掉即回 SUCCESS、投递失败只记日志，所以 NAPI/ANI 的 `off` 在服务不可达时不抛错。本地登记是 SA 恢复链（`Resubscribe*`/`Reregister*`）的重放源，残留即复活；只改 client 一层，则 off 失败后 holder 仍保留回调，后续 on 走 add-only 不再订阅。
 
 ### 模板入 IDM 兜底定时器（companion.cpp）
 

@@ -144,6 +144,10 @@ int32_t CompanionDeviceAuthClientImpl::UnregisterDeviceSelectCallback()
 {
     IAM_LOGI("start");
     std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        deviceSelectCallback_ = nullptr;
+    }
     auto proxy = GetProxy();
     if (!proxy) {
         IAM_LOGE("proxy is nullptr");
@@ -159,11 +163,6 @@ int32_t CompanionDeviceAuthClientImpl::UnregisterDeviceSelectCallback()
 
     if (ret != SUCCESS) {
         IAM_LOGE("UnregisterDeviceSelectCallback fail, ret:%{public}d", ret);
-    }
-
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        deviceSelectCallback_ = nullptr;
     }
     return ret;
 }
@@ -279,15 +278,16 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeTemplateStatusChange(
         IAM_LOGE("callback is nullptr");
         return GENERAL_ERROR;
     }
-    auto proxy = GetProxy();
-    if (!proxy) {
-        IAM_LOGE("proxy is nullptr");
-        return GENERAL_ERROR;
-    }
-
     auto ipcCallback = FindStatusCallback(mutex_, templateStatusCallbacks_, callback);
     if (ipcCallback == nullptr) {
         IAM_LOGE("callback not found");
+        return GENERAL_ERROR;
+    }
+    UntrackStatusCallback(mutex_, templateStatusCallbacks_, ipcCallback);
+
+    auto proxy = GetProxy();
+    if (!proxy) {
+        IAM_LOGE("proxy is nullptr");
         return GENERAL_ERROR;
     }
 
@@ -300,10 +300,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeTemplateStatusChange(
 
     if (ret != SUCCESS) {
         IAM_LOGE("UnsubscribeTemplateStatusChange fail, ret:%{public}d", ret);
-        return ret;
     }
-
-    UntrackStatusCallback(mutex_, templateStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -360,17 +357,19 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeAvailableDeviceStatus(
         IAM_LOGE("callback is nullptr");
         return GENERAL_ERROR;
     }
+    auto ipcCallback = FindStatusCallback(mutex_, availableDeviceStatusCallbacks_, callback);
+    if (ipcCallback == nullptr) {
+        IAM_LOGE("callback not found");
+        return GENERAL_ERROR;
+    }
+    UntrackStatusCallback(mutex_, availableDeviceStatusCallbacks_, ipcCallback);
+
     auto proxy = GetProxy();
     if (!proxy) {
         IAM_LOGE("proxy is nullptr");
         return GENERAL_ERROR;
     }
 
-    auto ipcCallback = FindStatusCallback(mutex_, availableDeviceStatusCallbacks_, callback);
-    if (ipcCallback == nullptr) {
-        IAM_LOGE("callback not found");
-        return GENERAL_ERROR;
-    }
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->UnsubscribeAvailableDeviceStatus(ipcCallback, ret);
     if (ipcRet != SUCCESS) {
@@ -380,10 +379,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeAvailableDeviceStatus(
 
     if (ret != SUCCESS) {
         IAM_LOGE("UnsubscribeAvailableDeviceStatus fail, ret:%{public}d", ret);
-        return ret;
     }
-
-    UntrackStatusCallback(mutex_, availableDeviceStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -452,16 +448,19 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeContinuousAuthStatusChange(
         IAM_LOGE("callback is nullptr");
         return GENERAL_ERROR;
     }
-    auto proxy = GetProxy();
-    if (!proxy) {
-        IAM_LOGE("proxy is nullptr");
-        return GENERAL_ERROR;
-    }
     auto ipcCallback = FindStatusCallback(mutex_, continuousAuthStatusCallbacks_, callback);
     if (ipcCallback == nullptr) {
         IAM_LOGE("callback not found");
         return GENERAL_ERROR;
     }
+    UntrackStatusCallback(mutex_, continuousAuthStatusCallbacks_, ipcCallback);
+
+    auto proxy = GetProxy();
+    if (!proxy) {
+        IAM_LOGE("proxy is nullptr");
+        return GENERAL_ERROR;
+    }
+
     int32_t ret = GENERAL_ERROR;
     int32_t ipcRet = proxy->UnsubscribeContinuousAuthStatusChange(ipcCallback, ret);
     if (ipcRet != SUCCESS) {
@@ -471,10 +470,7 @@ int32_t CompanionDeviceAuthClientImpl::UnsubscribeContinuousAuthStatusChange(
 
     if (ret != SUCCESS) {
         IAM_LOGE("UnsubscribeContinuousAuthStatusChange fail, ret:%{public}d", ret);
-        return ret;
     }
-
-    UntrackStatusCallback(mutex_, continuousAuthStatusCallbacks_, ipcCallback);
     return ret;
 }
 
@@ -535,6 +531,10 @@ int32_t CompanionDeviceAuthClientImpl::UnregisterPasscodePromptCallback()
 {
     IAM_LOGI("start");
     std::lock_guard<std::recursive_mutex> registerGuard(registerMutex_);
+    {
+        std::lock_guard<std::recursive_mutex> guard(mutex_);
+        passcodePromptCallback_ = nullptr;
+    }
     auto proxy = GetProxy();
     if (!proxy) {
         IAM_LOGE("proxy is nullptr");
@@ -550,11 +550,6 @@ int32_t CompanionDeviceAuthClientImpl::UnregisterPasscodePromptCallback()
 
     if (ret != SUCCESS) {
         IAM_LOGE("UnregisterPasscodePromptCallback fail, ret:%{public}d", ret);
-    }
-
-    {
-        std::lock_guard<std::recursive_mutex> guard(mutex_);
-        passcodePromptCallback_ = nullptr;
     }
     return ret;
 }

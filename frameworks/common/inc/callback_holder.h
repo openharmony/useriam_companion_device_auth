@@ -101,12 +101,11 @@ public:
                 IAM_LOGI("no callback to remove");
                 return SUCCESS;
             }
+            callbacks_.clear();
             int32_t ret = func();
             if (ret != SUCCESS) {
                 IAM_LOGE("call func fail:%{public}d", ret);
-                return ret;
             }
-            callbacks_.clear();
             return SUCCESS;
         }
 
@@ -122,11 +121,12 @@ public:
         }
 
         if (callbacks_.size() == 1) {
+            callbacks_.erase(it);
             int32_t ret = func();
             if (ret != SUCCESS) {
                 IAM_LOGE("call func fail:%{public}d", ret);
-                return ret;
             }
+            return SUCCESS;
         }
         callbacks_.erase(it);
         return SUCCESS;

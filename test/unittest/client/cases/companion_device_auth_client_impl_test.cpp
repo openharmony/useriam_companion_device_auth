@@ -70,6 +70,18 @@ public:
         (void)params;
     }
 };
+
+// Keeps the fake proxy alive while the client under test holds a null proxy: the client is the only strong reference
+// owner, so the switch would delete the fake this fixture keeps using.
+class FakeProxyKeepAlive {
+public:
+    explicit FakeProxyKeepAlive(FakeCompanionDeviceAuth &proxy) : keepAlive_(&proxy)
+    {
+    }
+
+private:
+    sptr<FakeCompanionDeviceAuth> keepAlive_;
+};
 } // namespace
 
 class CompanionDeviceAuthClientImplTest : public testing::Test {
@@ -2011,6 +2023,215 @@ HWTEST_F(CompanionDeviceAuthClientImplTest, ResubscribeContinuousAuthStatusChang
     EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), GENERAL_ERROR);
     EXPECT_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _)).Times(0);
     client.ResubscribeContinuousAuthStatusChange();
+}
+
+// ============================================================================
+// Part 7b: Revoked-entry drop tests - an explicitly revoked callback must not be
+// resurrected by the SA-add restore chain when the SA was unreachable
+// ============================================================================
+
+/**
+ * @brief Test UnsubscribeTemplateStatusChange with no proxy: the entry is dropped, so SA
+ *        recovery does not resurrect it.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeTemplateStatusChange_UnreachableDropsEntry, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(userId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(userId, callback), SUCCESS);
+
+    // Act - unsubscribe while the SA is unreachable
+    FakeProxyKeepAlive keepAlive(*fakeProxy_);
+    sptr<ICompanionDeviceAuth> nullProxy;
+    client.SetProxy(nullProxy);
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked entry: after the recovery the
+    // retry still finds nothing
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    client.ResubscribeTemplateStatusChange();
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test UnsubscribeTemplateStatusChange when the IPC delivery fails: the entry is
+ *        dropped, so SA recovery does not resurrect it.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeTemplateStatusChange_IpcFailureDropsEntry, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(userId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(userId, callback), SUCCESS);
+
+    // Act - unsubscribe with a failed IPC delivery
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_1>(SUCCESS), Return(GENERAL_ERROR)));
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked entry: after the recovery the
+    // retry still finds nothing
+    client.ResubscribeTemplateStatusChange();
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test UnsubscribeTemplateStatusChange when the service replies with a business error:
+ *        the entry is dropped up front, so a retry finds nothing and SA recovery does not
+ *        resurrect it.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeTemplateStatusChange_ServiceErrorDropsEntry, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeTemplateStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, SubscribeTemplateStatusChange(userId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeTemplateStatusChange(userId, callback), SUCCESS);
+
+    // Act - the service is alive but replies with a business error
+    EXPECT_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_1>(GENERAL_ERROR), Return(SUCCESS)));
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+
+    // Assert - the entry is gone: SA recovery must not resurrect it, a retry finds nothing
+    client.ResubscribeTemplateStatusChange();
+    EXPECT_EQ(client.UnsubscribeTemplateStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test UnsubscribeAvailableDeviceStatus with no proxy: the entry is dropped, so SA
+ *        recovery does not resurrect it.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeAvailableDeviceStatus_UnreachableDropsEntry, TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeAvailableDeviceStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(userId, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeAvailableDeviceStatus(userId, callback), SUCCESS);
+
+    // Act - unsubscribe while the SA is unreachable
+    FakeProxyKeepAlive keepAlive(*fakeProxy_);
+    sptr<ICompanionDeviceAuth> nullProxy;
+    client.SetProxy(nullProxy);
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked entry: after the recovery the
+    // retry still finds nothing
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    client.ResubscribeAvailableDeviceStatus();
+    EXPECT_EQ(client.UnsubscribeAvailableDeviceStatus(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test UnsubscribeContinuousAuthStatusChange with no proxy: the entry is dropped, so
+ *        SA recovery does not resurrect it.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnsubscribeContinuousAuthStatusChange_UnreachableDropsEntry,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    const int32_t userId = INT32_100;
+    auto callback = std::make_shared<FakeContinuousAuthStatusCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_2>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.SubscribeContinuousAuthStatusChange(userId, std::nullopt, callback), SUCCESS);
+
+    // Act - unsubscribe while the SA is unreachable
+    FakeProxyKeepAlive keepAlive(*fakeProxy_);
+    sptr<ICompanionDeviceAuth> nullProxy;
+    client.SetProxy(nullProxy);
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked entry: after the recovery the
+    // retry still finds nothing
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    client.ResubscribeContinuousAuthStatusChange();
+    EXPECT_EQ(client.UnsubscribeContinuousAuthStatusChange(callback), GENERAL_ERROR);
+}
+
+/**
+ * @brief Test UnregisterDeviceSelectCallback with no proxy: the registration request is
+ *        dropped, so SA recovery does not re-register the revoked callback.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnregisterDeviceSelectCallback_UnreachableDropsRegistration,
+    TestSize.Level0)
+{
+    // Arrange
+    SetUpFakeProxyDefaults();
+    auto callback = std::make_shared<FakeDeviceSelectCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, RegisterDeviceSelectCallback(_, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.RegisterDeviceSelectCallback(callback), SUCCESS);
+
+    // Act - unregister while the SA is unreachable
+    FakeProxyKeepAlive keepAlive(*fakeProxy_);
+    sptr<ICompanionDeviceAuth> nullProxy;
+    client.SetProxy(nullProxy);
+    EXPECT_EQ(client.UnregisterDeviceSelectCallback(), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked callback: the registration
+    // pointer is already cleared, so re-registering stays a no-op
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    client.ReregisterDeviceSelectCallback();
+}
+
+/**
+ * @brief Test UnregisterPasscodePromptCallback with no proxy: the registration request is
+ *        dropped, so SA recovery does not re-register the revoked callback.
+ */
+HWTEST_F(CompanionDeviceAuthClientImplTest, UnregisterPasscodePromptCallback_UnreachableDropsRegistration,
+    TestSize.Level0)
+{
+    // Arrange
+    auto callback = std::make_shared<FakeClientPasscodePromptCallback>();
+
+    CompanionDeviceAuthClientImpl client;
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    EXPECT_CALL(*fakeProxy_, RegisterPasscodePromptCallback(_, _))
+        .WillOnce(DoAll(SetArgReferee<INDEX_1>(SUCCESS), Return(SUCCESS)));
+    ASSERT_EQ(client.RegisterPasscodePromptCallback(callback), SUCCESS);
+
+    // Act - unregister while the SA is unreachable
+    FakeProxyKeepAlive keepAlive(*fakeProxy_);
+    sptr<ICompanionDeviceAuth> nullProxy;
+    client.SetProxy(nullProxy);
+    EXPECT_EQ(client.UnregisterPasscodePromptCallback(), GENERAL_ERROR);
+
+    // Assert - SA recovery must not resurrect the revoked callback: the registration
+    // pointer is already cleared, so re-registering stays a no-op
+    client.SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    client.ReregisterPasscodePromptCallback();
 }
 
 // ============================================================================
