@@ -41,18 +41,64 @@ constexpr int32_t INT32_0 = 0;
 constexpr int32_t TEST_USER_ID = 100;
 constexpr TestCallback CALLBACK_1 = 1;
 constexpr TestCallback CALLBACK_2 = 2;
+constexpr TestCallback CALLBACK_3 = 3;
 constexpr uint64_t TEMPLATE_ID_1 = 1001;
 constexpr uint64_t TEMPLATE_ID_2 = 1002;
+
+// StatusMonitor reaches the service through the process-wide CompanionDeviceAuthClient.
+void SetClientProxy(const sptr<ICompanionDeviceAuth> &proxy)
+{
+    static_cast<CompanionDeviceAuthClientImpl &>(CompanionDeviceAuthClient::GetInstance()).SetProxy(proxy);
+}
+
+// Swaps the client's proxy for a null one while the object lives. The client holds the only strong reference to the
+// fake proxy, so the fake is kept alive here: the swap would delete it otherwise.
+class UnreachableProxy {
+public:
+    explicit UnreachableProxy(FakeCompanionDeviceAuth &proxy) : keepAlive_(&proxy)
+    {
+        sptr<ICompanionDeviceAuth> unreachable;
+        SetClientProxy(unreachable);
+    }
+
+private:
+    sptr<FakeCompanionDeviceAuth> keepAlive_;
+};
+
+// The service is reachable again but every subscribe fails: the return code of a later on() then tells whether the
+// status monitor reached Subscribe at all (a missing call is not reported by the leaked fake proxy).
+void RestoreProxyWithFailingSubscribe(FakeCompanionDeviceAuth &proxy)
+{
+    SetClientProxy(sptr<ICompanionDeviceAuth>(&proxy));
+    ON_CALL(proxy, SubscribeTemplateStatusChange(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(INT32_0)));
+    ON_CALL(proxy, SubscribeAvailableDeviceStatus(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(INT32_0)));
+    ON_CALL(proxy, SubscribeContinuousAuthStatusChange(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_2>(GENERAL_ERROR), Return(INT32_0)));
+}
 } // namespace
 
-// ContinuousAuthStatusCallbackWrapper<C>::OnContinuousAuthStatusChange is only defined (in the napi/ani sources) for
-// the real C types. Constructing wrapper instances emits their vtable, so provide a definition for the test payload.
+// The *CallbackWrapper<C> notification methods are only defined (in the napi/ani sources) for the real C types.
+// Constructing wrapper instances emits their vtable, so provide definitions for the test payload.
 namespace OHOS {
 namespace UserIam {
 namespace CompanionDeviceAuth {
 template <>
 void ContinuousAuthStatusCallbackWrapper<TestCallback>::OnContinuousAuthStatusChange(const bool isAuthPassed,
     const std::optional<int32_t> authTrustLevel)
+{
+}
+
+template <>
+void TemplateStatusCallbackWrapper<TestCallback>::OnTemplateStatusChange(
+    const std::vector<ClientTemplateStatus> templateStatusList)
+{
+}
+
+template <>
+void AvailableDeviceStatusCallbackWrapper<TestCallback>::OnAvailableDeviceStatusChange(
+    const std::vector<ClientDeviceStatus> deviceStatusList)
 {
 }
 } // namespace CompanionDeviceAuth
@@ -72,14 +118,20 @@ void StatusMonitorTest::SetUp()
 {
     fakeProxy_ = new (std::nothrow) FakeCompanionDeviceAuth();
     ASSERT_NE(fakeProxy_, nullptr);
-    // StatusMonitor talks to CompanionDeviceAuthClient::GetInstance(); inject the fake so subscribe/unsubscribe
-    // succeed and the client registers the holders (lets the unsubscribe path find them on removal).
+    // Subscribe and unsubscribe succeed by default; a test flips one outcome through a later ON_CALL.
+    ON_CALL(*fakeProxy_, SubscribeTemplateStatusChange(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_2>(INT32_0), Return(INT32_0)));
+    ON_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(INT32_0), Return(INT32_0)));
+    ON_CALL(*fakeProxy_, SubscribeAvailableDeviceStatus(_, _, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_2>(INT32_0), Return(INT32_0)));
+    ON_CALL(*fakeProxy_, UnsubscribeAvailableDeviceStatus(_, _))
+        .WillByDefault(DoAll(SetArgReferee<INDEX_1>(INT32_0), Return(INT32_0)));
     ON_CALL(*fakeProxy_, SubscribeContinuousAuthStatusChange(_, _, _))
         .WillByDefault(DoAll(SetArgReferee<INDEX_2>(INT32_0), Return(INT32_0)));
     ON_CALL(*fakeProxy_, UnsubscribeContinuousAuthStatusChange(_, _))
         .WillByDefault(DoAll(SetArgReferee<INDEX_1>(INT32_0), Return(INT32_0)));
-    static_cast<CompanionDeviceAuthClientImpl &>(CompanionDeviceAuthClient::GetInstance())
-        .SetProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
+    SetClientProxy(sptr<ICompanionDeviceAuth>(fakeProxy_));
 }
 
 void StatusMonitorTest::TearDown()
@@ -184,4 +236,124 @@ HWTEST_F(StatusMonitorTest, OffContinuousAuthChange_KeepsBucketWhenOthersRemain,
     EXPECT_EQ(ret, SUCCESS);
     // Bucket retained with cb2 still registered.
     EXPECT_EQ(monitor.continuousAuthStatusCallbackMap_.count(std::optional<uint64_t>(TEMPLATE_ID_1)), 1u);
+}
+
+/**
+ * @brief Regression: off(callback) whose unsubscribe cannot reach the service must still drop the callback locally.
+ *        Otherwise the holder stays non-empty and the next on() takes the add-only path without subscribing.
+ */
+HWTEST_F(StatusMonitorTest, OffTemplateChange_UnreachableDropsThenOnSubscribesAgain, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    ASSERT_EQ(monitor.OnTemplateChange(cb1), SUCCESS);
+
+    // Act - the service is unreachable when the last callback is removed
+    UnreachableProxy unreachable(*fakeProxy_);
+    EXPECT_EQ(monitor.OffTemplateChange(cb1), SUCCESS);
+
+    // Assert - on() reaches Subscribe again, hence it sees the service error
+    RestoreProxyWithFailingSubscribe(*fakeProxy_);
+    auto cb2 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    EXPECT_EQ(monitor.OnTemplateChange(cb2), GENERAL_ERROR);
+}
+
+/**
+ * @brief Regression: the available device status counterpart of
+ *        OffTemplateChange_UnreachableDropsThenOnSubscribesAgain.
+ */
+HWTEST_F(StatusMonitorTest, OffAvailableDeviceChange_UnreachableDropsThenOnSubscribesAgain, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<AvailableDeviceStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    ASSERT_EQ(monitor.OnAvailableDeviceChange(cb1), SUCCESS);
+
+    UnreachableProxy unreachable(*fakeProxy_);
+    EXPECT_EQ(monitor.OffAvailableDeviceChange(cb1), SUCCESS);
+
+    RestoreProxyWithFailingSubscribe(*fakeProxy_);
+    auto cb2 = std::make_shared<AvailableDeviceStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    EXPECT_EQ(monitor.OnAvailableDeviceChange(cb2), GENERAL_ERROR);
+}
+
+/**
+ * @brief Regression: the bucket of a dropped callback is erased even though its unsubscribe was not delivered, so
+ *        the next on() under the same templateId subscribes again.
+ */
+HWTEST_F(StatusMonitorTest, OffContinuousAuthChange_UnreachableDropsThenOnSubscribesAgain, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<ContinuousAuthStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    ASSERT_EQ(monitor.OnContinuousAuthChange(TEMPLATE_ID_1, cb1), SUCCESS);
+
+    UnreachableProxy unreachable(*fakeProxy_);
+    EXPECT_EQ(monitor.OffContinuousAuthChange(cb1), SUCCESS);
+
+    EXPECT_TRUE(monitor.continuousAuthStatusCallbackMap_.empty());
+    RestoreProxyWithFailingSubscribe(*fakeProxy_);
+    auto cb2 = std::make_shared<ContinuousAuthStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    EXPECT_EQ(monitor.OnContinuousAuthChange(TEMPLATE_ID_1, cb2), GENERAL_ERROR);
+}
+
+/**
+ * @brief Regression: off() without a callback drops everything locally, so a repeated off-all is a no-op and the
+ *        next on() subscribes again.
+ */
+HWTEST_F(StatusMonitorTest, OffTemplateChange_UnreachableDropsAllThenOnSubscribesAgain, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    ASSERT_EQ(monitor.OnTemplateChange(cb1), SUCCESS);
+
+    UnreachableProxy unreachable(*fakeProxy_);
+    EXPECT_EQ(monitor.OffTemplateChange(nullptr), SUCCESS);
+    EXPECT_EQ(monitor.OffTemplateChange(nullptr), SUCCESS);
+
+    RestoreProxyWithFailingSubscribe(*fakeProxy_);
+    auto cb2 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    EXPECT_EQ(monitor.OnTemplateChange(cb2), GENERAL_ERROR);
+}
+
+/**
+ * @brief Regression: off() without a callback drops every templateId bucket, not only the first one whose
+ *        unsubscribe failed.
+ */
+HWTEST_F(StatusMonitorTest, OffContinuousAuthChange_UnreachableDropsEveryBucket, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<ContinuousAuthStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    auto cb2 = std::make_shared<ContinuousAuthStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    ASSERT_EQ(monitor.OnContinuousAuthChange(TEMPLATE_ID_1, cb1), SUCCESS);
+    ASSERT_EQ(monitor.OnContinuousAuthChange(TEMPLATE_ID_2, cb2), SUCCESS);
+
+    UnreachableProxy unreachable(*fakeProxy_);
+    EXPECT_EQ(monitor.OffContinuousAuthChange(nullptr), SUCCESS);
+
+    EXPECT_TRUE(monitor.continuousAuthStatusCallbackMap_.empty());
+    RestoreProxyWithFailingSubscribe(*fakeProxy_);
+    auto cb3 = std::make_shared<ContinuousAuthStatusCallbackWrapper<TestCallback>>(CALLBACK_3);
+    EXPECT_EQ(monitor.OnContinuousAuthChange(TEMPLATE_ID_2, cb3), GENERAL_ERROR);
+}
+
+/**
+ * @brief The unsubscribe reaches the service only when the last callback leaves, and off() still reports success
+ *        when that delivery fails: the callback was already dropped locally.
+ */
+HWTEST_F(StatusMonitorTest, OffTemplateChange_OnlyLastCallbackReachesUnsubscribe, TestSize.Level0)
+{
+    StatusMonitor<TestCallback, TestCallback, TestCallback> monitor(TEST_USER_ID);
+    auto cb1 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_1);
+    auto cb2 = std::make_shared<TemplateStatusCallbackWrapper<TestCallback>>(CALLBACK_2);
+    ASSERT_EQ(monitor.OnTemplateChange(cb1), SUCCESS);
+    ASSERT_EQ(monitor.OnTemplateChange(cb2), SUCCESS);
+
+    bool delivered = false;
+    ON_CALL(*fakeProxy_, UnsubscribeTemplateStatusChange(_, _))
+        .WillByDefault(DoAll(Assign(&delivered, true), SetArgReferee<INDEX_1>(GENERAL_ERROR), Return(INT32_0)));
+
+    EXPECT_EQ(monitor.OffTemplateChange(cb1), SUCCESS);
+    EXPECT_FALSE(delivered);
+
+    EXPECT_EQ(monitor.OffTemplateChange(cb2), SUCCESS);
+    EXPECT_TRUE(delivered);
 }
