@@ -14,8 +14,7 @@
  */
 
 use crate::common::algorithm::{
-    CryptoAlgorithms, SelectedAlgorithms, get_supported_algorithms, same_offer_algorithms,
-    select_algorithms_by_priority,
+    CryptoAlgorithms, SelectedAlgorithms, get_supported_algorithms, select_algorithms_by_priority,
 };
 use crate::common::constants::{
     ErrorCode, ExecutorSecurityLevel, ProcessorType, TrackAbilityLevel, CHALLENGE_LEN, HKDF_SALT_SIZE,
@@ -223,16 +222,6 @@ impl CompanionAddCompanionRequest {
         Ok((host_binding, sk_info))
     }
 
-    fn verify_encrypted_host_algorithms(&self, decrypt_attribute: &Attribute) -> Result<(), ErrorCode> {
-        let echoed_algorithms = CryptoAlgorithms {
-            ka_algorithms: decrypt_attribute.get_u16_vec(AttributeKey::AttrKaAlgoList).map_err(|e| p!(e))?,
-            kdf_algorithms: decrypt_attribute.get_u16_vec(AttributeKey::AttrKdfAlgoList).map_err(|e| p!(e))?,
-            aead_algorithms: decrypt_attribute.get_u16_vec(AttributeKey::AttrAeadAlgoList).map_err(|e| p!(e))?,
-            mac_algorithms: decrypt_attribute.get_u16_vec(AttributeKey::AttrMacAlgoList).map_err(|e| p!(e))?,
-        };
-        same_offer_algorithms(&echoed_algorithms, &self.host_algorithms)
-    }
-
     fn decode_sec_begin_add_host_binding_request(&mut self, sec_message: &[u8]) -> Result<(), ErrorCode> {
         let processor_type = ProcessorType::from_secure_protocol_id(self.secure_protocol_id)?;
         let output = SecBeginAddHostBindingRequest::decode(sec_message, processor_type)?;
@@ -295,17 +284,6 @@ impl CompanionAddCompanionRequest {
             .get_u16_vec(AttributeKey::AttrProtocolList)
             .unwrap_or(Vec::from([PROTOCOL_VERSION_1]));
 
-        // The echo check has no fallback for hosts that predate the offer lists, so only a V2
-        // session verifies it; on V1 the host's echo is left unchecked.
-        if self.selected_protocol_id == PROTOCOL_VERSION_2 {
-            self.verify_encrypted_host_algorithms(&decrypt_attribute)?;
-        } else {
-            log_i!(
-                "skip encrypted algorithm echo check, protocol:{}",
-                self.selected_protocol_id
-            );
-        }
-
         let expected_protocol_id = self.host_protocol_id_list
             .iter()
             .find(|protocol| self.companion_supported_protocol_id_list.contains(protocol))
@@ -331,11 +309,6 @@ impl CompanionAddCompanionRequest {
         }
         if let Some(algorithm) = binding_signature_algorithm {
             let binding_signature_pub_key = binding_signature_pub_key_attr.map_err(|e| p!(e))?;
-            let alg_id = decrypt_attribute.get_u16(AttributeKey::AttrBindingSignatureAlgoId).map_err(|e| p!(e))?;
-            if alg_id != algorithm {
-                log_e!("binding signature algo {} differs from the 0x0301 selection {}", alg_id, algorithm);
-                return Err(ErrorCode::AlgorithmNegotiationFailed);
-            }
             binding_signature_crypto::check_pub_key(algorithm, binding_signature_pub_key)?;
             self.binding_signature_pub_key = binding_signature_pub_key.to_vec();
             self.binding_signature_algorithm = algorithm;
@@ -384,8 +357,6 @@ impl CompanionAddCompanionRequest {
             challenge: self.begin_add_host_binding_param.host_challenge,
             companion_reply_protocol_list: reply_protocol_list,
             companion_capability_list: self.companion_capability_list.clone(),
-            selected_algorithms: self.selected_algorithms,
-            companion_supported_algorithms: get_supported_algorithms(),
         });
         let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(
             self.selected_algorithms.aead_algorithm,

@@ -283,8 +283,6 @@ pub struct SecBeginAddHostBindingReplyPlain {
     pub challenge: u64,
     pub companion_reply_protocol_list: Vec<u16>,
     pub companion_capability_list: Vec<u16>,
-    pub selected_algorithms: SelectedAlgorithms,
-    pub companion_supported_algorithms: CryptoAlgorithms,
 }
 
 impl SecBeginAddHostBindingReplyPlain {
@@ -298,29 +296,6 @@ impl SecBeginAddHostBindingReplyPlain {
         attribute.set_u64(AttributeKey::AttrHostChallenge, self.challenge);
         attribute.set_u16_vec(AttributeKey::AttrProtocolList, &self.companion_reply_protocol_list);
         attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &self.companion_capability_list);
-        attribute.set_u16(AttributeKey::AttrKaAlgoList, self.selected_algorithms.ka_algorithm);
-        attribute.set_u16(AttributeKey::AttrKdfAlgoList, self.selected_algorithms.kdf_algorithm);
-        attribute.set_u16(AttributeKey::AttrAeadAlgoList, self.selected_algorithms.aead_algorithm);
-        attribute.set_u16(AttributeKey::AttrMacAlgoList, self.selected_algorithms.mac_algorithm);
-        if let Some(algorithm) = self.selected_algorithms.binding_signature_algorithm {
-            attribute.set_u16(AttributeKey::AttrBindingSignatureAlgoId, algorithm);
-        }
-        attribute.set_u16_vec(
-            AttributeKey::AttrKaAlgoSupportList,
-            &self.companion_supported_algorithms.ka_algorithms,
-        );
-        attribute.set_u16_vec(
-            AttributeKey::AttrKdfAlgoSupportList,
-            &self.companion_supported_algorithms.kdf_algorithms,
-        );
-        attribute.set_u16_vec(
-            AttributeKey::AttrAeadAlgoSupportList,
-            &self.companion_supported_algorithms.aead_algorithms,
-        );
-        attribute.set_u16_vec(
-            AttributeKey::AttrMacAlgoSupportList,
-            &self.companion_supported_algorithms.mac_algorithms,
-        );
         attribute.to_bytes()
     }
 
@@ -335,31 +310,6 @@ impl SecBeginAddHostBindingReplyPlain {
         let companion_reply_protocol_list = attribute.get_u16_vec(AttributeKey::AttrProtocolList).map_err(|e| p!(e))?;
         let companion_capability_list =
             attribute.get_u16_vec(AttributeKey::AttrCapabilityList).map_err(|e| p!(e))?;
-        let selected_algorithms = SelectedAlgorithms {
-            ka_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrKaAlgoList, KaAlgoType::X25519 as u16)?,
-            kdf_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrKdfAlgoList, KdfAlgoType::HkdfSha256 as u16)?,
-            aead_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrAeadAlgoList, AeadAlgoType::Aes256Gcm as u16)?,
-            mac_algorithm: attribute.get_u16_or_legacy(AttributeKey::AttrMacAlgoList, MacAlgoType::HmacSha256 as u16)?,
-            binding_signature_algorithm: attribute.get_opt_u16(AttributeKey::AttrBindingSignatureAlgoId)?,
-        };
-        let companion_supported_algorithms = CryptoAlgorithms {
-            ka_algorithms: attribute.get_u16_vec_or_legacy(
-                AttributeKey::AttrKaAlgoSupportList,
-                KaAlgoType::X25519 as u16,
-            )?,
-            kdf_algorithms: attribute.get_u16_vec_or_legacy(
-                AttributeKey::AttrKdfAlgoSupportList,
-                KdfAlgoType::HkdfSha256 as u16,
-            )?,
-            aead_algorithms: attribute.get_u16_vec_or_legacy(
-                AttributeKey::AttrAeadAlgoSupportList,
-                AeadAlgoType::Aes256Gcm as u16,
-            )?,
-            mac_algorithms: attribute.get_u16_vec_or_legacy(
-                AttributeKey::AttrMacAlgoSupportList,
-                MacAlgoType::HmacSha256 as u16,
-            )?,
-        };
 
         Ok(Box::new(Self {
             device_id,
@@ -369,8 +319,6 @@ impl SecBeginAddHostBindingReplyPlain {
             challenge,
             companion_reply_protocol_list,
             companion_capability_list,
-            selected_algorithms,
-            companion_supported_algorithms,
         }))
     }
 }

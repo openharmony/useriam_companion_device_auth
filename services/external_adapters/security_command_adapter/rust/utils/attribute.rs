@@ -64,13 +64,8 @@ pub enum AttributeKey {
     AttrKdfAlgoList = 300019,
     AttrAeadAlgoList = 300020,
     AttrMacAlgoList = 300021,
-    AttrKaAlgoSupportList = 300022,
-    AttrKdfAlgoSupportList = 300023,
-    AttrAeadAlgoSupportList = 300024,
-    AttrMacAlgoSupportList = 300025,
     AttrBindingSignatureAlgoList = 300026,
     AttrBindingSignaturePublicKey = 300027,
-    AttrBindingSignatureAlgoId = 300028,
 }
 
 impl TryFrom<i32> for AttributeKey {
@@ -113,13 +108,8 @@ impl TryFrom<i32> for AttributeKey {
             300019 => Ok(AttributeKey::AttrKdfAlgoList),
             300020 => Ok(AttributeKey::AttrAeadAlgoList),
             300021 => Ok(AttributeKey::AttrMacAlgoList),
-            300022 => Ok(AttributeKey::AttrKaAlgoSupportList),
-            300023 => Ok(AttributeKey::AttrKdfAlgoSupportList),
-            300024 => Ok(AttributeKey::AttrAeadAlgoSupportList),
-            300025 => Ok(AttributeKey::AttrMacAlgoSupportList),
             300026 => Ok(AttributeKey::AttrBindingSignatureAlgoList),
             300027 => Ok(AttributeKey::AttrBindingSignaturePublicKey),
-            300028 => Ok(AttributeKey::AttrBindingSignatureAlgoId),
             _ => Err(ErrorCode::GeneralError),
         }
     }

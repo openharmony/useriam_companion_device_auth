@@ -90,14 +90,6 @@ fn create_valid_begin_add_host_binding_reply(device_id: &str, user_id: i32, prot
         challenge: 0,
         companion_reply_protocol_list: protocol.to_vec(),
         companion_capability_list: capability.to_vec(),
-        selected_algorithms: SelectedAlgorithms {
-            ka_algorithm: KaAlgoType::X25519 as u16,
-            kdf_algorithm: KdfAlgoType::HkdfSha256 as u16,
-            aead_algorithm: AeadAlgoType::Aes256Gcm as u16,
-            mac_algorithm: MacAlgoType::HmacSha256 as u16,
-            binding_signature_algorithm: None,
-        },
-        companion_supported_algorithms: crate::common::algorithm::get_supported_algorithms(),
     };
 
     let encrypt_data = reply_info.encode().unwrap();

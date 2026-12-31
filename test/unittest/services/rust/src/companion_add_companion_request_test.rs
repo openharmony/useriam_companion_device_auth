@@ -107,24 +107,17 @@ fn create_init_key_negotiation_request_with_binding_signature_list(binding_signa
 fn create_begin_add_host_binding_request_with_binding_signature(
     pub_key: &[u8],
     challenge: u64,
-    binding_signature_param: Option<(&[u8], u16)>,
+    binding_signature_pub_key: Option<&[u8]>,
     protocol: &[u16],
 ) -> Vec<u8> {
     let mut encrypt_attribute = Attribute::new();
     encrypt_attribute.set_string(AttributeKey::AttrDeviceId, "host_device".to_string());
     encrypt_attribute.set_i32(AttributeKey::AttrUserId, 100);
-    // Default (empty) algorithm table, so the echoed lists stay empty; the
-    // protocol priority list recomputes to the selected protocol.
     encrypt_attribute.set_i32(AttributeKey::AttrSubProfileId, 0);
     encrypt_attribute.set_u64(AttributeKey::AttrCompanionChallenge, challenge);
-    if let Some((binding_signature_pub_key, alg_id)) = binding_signature_param {
+    if let Some(binding_signature_pub_key) = binding_signature_pub_key {
         encrypt_attribute.set_u8_slice(AttributeKey::AttrBindingSignaturePublicKey, binding_signature_pub_key);
-        encrypt_attribute.set_u16(AttributeKey::AttrBindingSignatureAlgoId, alg_id);
     }
-    encrypt_attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &[]);
-    encrypt_attribute.set_u16_vec(AttributeKey::AttrKdfAlgoList, &[]);
-    encrypt_attribute.set_u16_vec(AttributeKey::AttrAeadAlgoList, &[]);
-    encrypt_attribute.set_u16_vec(AttributeKey::AttrMacAlgoList, &[]);
     encrypt_attribute.set_u16_vec(AttributeKey::AttrProtocolList, protocol);
 
     let encrypt_data = encrypt_attribute.to_bytes().unwrap();
@@ -864,9 +857,7 @@ fn companion_add_companion_request_end_test_store_token_fail() {
     assert_eq!(result, Err(ErrorCode::GeneralError));
 }
 
-// The binding reply announces the local capability set as-is (convergence is host-side
-// business) and echoes the host algorithm sets exactly as received over the plaintext
-// nego channel.
+// The algorithm sets the host offered over the plaintext negotiation channel.
 fn create_host_algorithms() -> CryptoAlgorithms {
     CryptoAlgorithms {
         ka_algorithms: vec![KaAlgoType::X25519 as u16],
@@ -876,12 +867,7 @@ fn create_host_algorithms() -> CryptoAlgorithms {
     }
 }
 
-// None omits the echoed algorithm keys entirely (legacy-format request).
-fn create_full_begin_add_host_binding_request(
-    pub_key: &[u8],
-    stray_capability_attr: bool,
-    host_algorithms: Option<&CryptoAlgorithms>,
-) -> Vec<u8> {
+fn create_full_begin_add_host_binding_request(pub_key: &[u8], stray_capability_attr: bool) -> Vec<u8> {
     let mut encrypt_attribute = Attribute::new();
     encrypt_attribute.set_string(AttributeKey::AttrDeviceId, "host_device".to_string());
     encrypt_attribute.set_i32(AttributeKey::AttrUserId, 100);
@@ -889,13 +875,6 @@ fn create_full_begin_add_host_binding_request(
     encrypt_attribute.set_u64(AttributeKey::AttrCompanionChallenge, 0);
     if stray_capability_attr {
         encrypt_attribute.set_u16_vec(AttributeKey::AttrCapabilityList, &[Capability::TokenAuth as u16]);
-    }
-    if let Some(host_algorithms) = host_algorithms {
-        // The encrypted request echoes the host algorithms received in plaintext.
-        encrypt_attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &host_algorithms.ka_algorithms);
-        encrypt_attribute.set_u16_vec(AttributeKey::AttrKdfAlgoList, &host_algorithms.kdf_algorithms);
-        encrypt_attribute.set_u16_vec(AttributeKey::AttrAeadAlgoList, &host_algorithms.aead_algorithms);
-        encrypt_attribute.set_u16_vec(AttributeKey::AttrMacAlgoList, &host_algorithms.mac_algorithms);
     }
     // Unified exchange leg: the host announces its protocol priority list
     // inside the encrypted request; [1] recomputes to the selected protocol.
@@ -915,7 +894,7 @@ fn create_full_begin_add_host_binding_request(
 
 // Legacy layout (2026-10-14 baseline host) 0x0303 encrypted inner payload: the attributes every
 // host sends, the sub-profile id (`sub_profile_id` None leaves it out) and whatever `edit` adds,
-// such as a protocol list in any shape. No algorithm echo, no binding signature.
+// such as a protocol list in any shape. No binding signature.
 fn create_legacy_begin_add_host_binding_request(
     pub_key: &[u8],
     challenge: u64,
@@ -996,11 +975,7 @@ fn run_companion_begin_add_host_binding(stray_capability_attr: bool) -> Vec<u8> 
     let mut input = generate_companion_init_key_negotiation_input_ffi();
     input.companion_capability_list =
         Uint16Array64Ffi::try_from(vec![Capability::DelegateAuth as u16, Capability::TokenAuth as u16]).unwrap();
-    let sec_message = create_full_begin_add_host_binding_request(
-        &create_mock_key_pair().pub_key,
-        stray_capability_attr,
-        Some(&create_host_algorithms()),
-    );
+    let sec_message = create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, stray_capability_attr);
     run_begin_add_host_binding(make_begin_add_host_binding_request(&input), sec_message).unwrap()
 }
 
@@ -1031,49 +1006,9 @@ fn companion_add_companion_request_begin_test_replies_with_local_set() {
     );
 }
 
-#[test]
-fn companion_add_companion_request_begin_test_host_algorithms_mismatch() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_add_companion_request_begin_test_host_algorithms_mismatch start");
-
-    mock_set_crypto_engine();
-
-    let mut input = generate_companion_init_key_negotiation_input_ffi();
-    input.companion_supported_protocol_id_list = Uint16Array64Ffi::try_from(vec![PROTOCOL_VERSION_2]).unwrap();
-    input.selected_protocol_id = PROTOCOL_VERSION_2;
-
-    let mut request = CompanionAddCompanionRequest::new(&input).unwrap();
-    request.key_negotiation_param.key_pair = Some(create_mock_key_pair());
-    request.key_negotiation_param.host_device_key.device_id = "host_device".to_string();
-    request.key_negotiation_param.host_device_key.user_id = 100;
-    request.key_negotiation_param.companion_challenge = 0;
-    request.host_algorithms = create_host_algorithms();
-    request.selected_algorithms.ka_algorithm = KaAlgoType::X25519 as u16;
-    request.selected_algorithms.kdf_algorithm = 1;
-    request.selected_algorithms.aead_algorithm = 1;
-    request.selected_algorithms.mac_algorithm = 1;
-
-    // Stripped offer: the confirmation claims one KDF value was never offered locally. The echo
-    // check fires before the protocol list recomputation, so the [V1] list below is unreached.
-    let mut stripped_host_algorithms = create_host_algorithms();
-    stripped_host_algorithms.kdf_algorithms = vec![];
-    let sec_message =
-        create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, false, Some(&stripped_host_algorithms));
-    let begin_input = CompanionBeginAddHostBindingInputFfi {
-        request_id: 1,
-        secure_protocol_id: 1,
-        sec_message: DataArray20000Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = crate::entry::companion_device_auth_ffi::CompanionBeginAddHostBindingOutputFfi::default();
-    let param = RequestParam::CompanionBeginAddHostBinding(&begin_input, &mut output);
-    let result = request.begin(param);
-    assert_eq!(result, Err(ErrorCode::AlgorithmNegotiationFailed));
-}
-
 // Legacy layout (2026-10-14 baseline host) 0x0303 encrypted inner payload carries only the four
-// legacy attributes: the algorithm-echo check is skipped for V1, the protocol list falls back to
-// the VERSION_1 default and the binding completes under legacy behavior (AGENTS.md rules 2/12).
+// legacy attributes: the protocol list falls back to the VERSION_1 default and the binding
+// completes under legacy behavior (AGENTS.md rules 2/12).
 #[test]
 fn companion_add_companion_request_begin_test_old_format_v1_tolerated() {
     let _guard = ut_registry_guard!();
@@ -1188,41 +1123,6 @@ fn companion_add_companion_request_begin_test_malformed_sub_profile_id_fails() {
     assert!(run_begin_add_host_binding(request, sec_message).is_err());
 }
 
-// The echoed algorithm keys stay mandatory for V2 peers: a request without them fails to decode.
-#[test]
-fn companion_add_companion_request_begin_test_request_without_host_algorithms_fails() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_add_companion_request_begin_test_request_without_host_algorithms_fails start");
-
-    mock_set_crypto_engine();
-
-    let mut input = generate_companion_init_key_negotiation_input_ffi();
-    input.companion_supported_protocol_id_list = Uint16Array64Ffi::try_from(vec![PROTOCOL_VERSION_2]).unwrap();
-    input.selected_protocol_id = PROTOCOL_VERSION_2;
-
-    let mut request = CompanionAddCompanionRequest::new(&input).unwrap();
-    request.key_negotiation_param.key_pair = Some(create_mock_key_pair());
-    request.key_negotiation_param.host_device_key.device_id = "host_device".to_string();
-    request.key_negotiation_param.host_device_key.user_id = 100;
-    request.key_negotiation_param.companion_challenge = 0;
-    request.host_algorithms = create_host_algorithms();
-    request.selected_algorithms.ka_algorithm = KaAlgoType::X25519 as u16;
-    request.selected_algorithms.kdf_algorithm = 1;
-    request.selected_algorithms.aead_algorithm = 1;
-    request.selected_algorithms.mac_algorithm = 1;
-
-    let sec_message = create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, false, None);
-    let begin_input = CompanionBeginAddHostBindingInputFfi {
-        request_id: 1,
-        secure_protocol_id: 1,
-        sec_message: DataArray20000Ffi::try_from(sec_message).unwrap(),
-    };
-
-    let mut output = crate::entry::companion_device_auth_ffi::CompanionBeginAddHostBindingOutputFfi::default();
-    let param = RequestParam::CompanionBeginAddHostBinding(&begin_input, &mut output);
-    let result = request.begin(param);
-    assert_eq!(result, Err(ErrorCode::GeneralError));
-}
 #[test]
 fn companion_add_companion_request_prepare_test_no_binding_signature_list_v1() {
     let _guard = ut_registry_guard!();
@@ -1337,14 +1237,14 @@ fn companion_add_companion_request_begin_test_binding_signature_algo_not_negotia
     request.selected_algorithms.kdf_algorithm = 1;
     request.selected_algorithms.aead_algorithm = 1;
     request.selected_algorithms.mac_algorithm = 1;
-    // The 0x0301 selection was never made (empty host list selects 0), so any echoed
-    // algorithm ID in the binding request is a violation.
+    // No algorithm was selected in 0x0301 (empty host list), so a host sign key in the
+    // binding request is a violation.
     request.host_binding_signature_algo_list = Vec::new();
 
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&[7u8; BINDING_SIGNATURE_PUB_KEY_LEN], P256)),
+        Some(&[7u8; BINDING_SIGNATURE_PUB_KEY_LEN]),
         &[PROTOCOL_VERSION_1],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1420,7 +1320,7 @@ fn companion_add_companion_request_begin_test_binding_signature_pub_key_len_inva
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&[7u8; 5], P256)),
+        Some(&[7u8; 5]),
         &[PROTOCOL_VERSION_1],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1461,7 +1361,7 @@ fn companion_add_companion_request_begin_test_binding_signature_pub_key_prefix_i
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&[7u8; BINDING_SIGNATURE_PUB_KEY_LEN], P256)),
+        Some(&[7u8; BINDING_SIGNATURE_PUB_KEY_LEN]),
         &[PROTOCOL_VERSION_1],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1515,7 +1415,7 @@ fn companion_add_companion_request_begin_test_binding_signature_success() {
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&binding_signature_pub_key, P256)),
+        Some(&binding_signature_pub_key),
         &[PROTOCOL_VERSION_2],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1570,7 +1470,7 @@ fn companion_add_companion_request_begin_test_binding_signature_key_write_fail_r
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&binding_signature_pub_key, P256)),
+        Some(&binding_signature_pub_key),
         &[PROTOCOL_VERSION_2],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1647,7 +1547,7 @@ fn companion_add_companion_request_begin_test_v1_protocol_with_binding_signature
     let sec_message = create_begin_add_host_binding_request_with_binding_signature(
         &create_mock_key_pair().pub_key,
         0,
-        Some((&binding_signature_pub_key, P256)),
+        Some(&binding_signature_pub_key),
         &[PROTOCOL_VERSION_1],
     );
     let begin_input = CompanionBeginAddHostBindingInputFfi {
@@ -1718,72 +1618,6 @@ fn companion_add_companion_request_end_test_token_length_invalid() {
     let result = request.end(param);
     assert_eq!(result, Err(ErrorCode::GeneralError));
     assert_eq!(writes.count.get(), 0);
-}
-
-// A V1 session ignores the encrypted echo entirely: even a lying echo that strips an offered
-// algorithm cannot alter the pinned legacy selection, and the binding completes.
-#[test]
-fn companion_add_companion_request_begin_test_v1_echo_mismatch_ignored() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_add_companion_request_begin_test_v1_echo_mismatch_ignored start");
-
-    let input = generate_companion_init_key_negotiation_input_ffi();
-
-    // Stripped offer: the echo claims one KDF value was never offered locally.
-    let mut stripped_host_algorithms = create_host_algorithms();
-    stripped_host_algorithms.kdf_algorithms = vec![];
-    let sec_message =
-        create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, false, Some(&stripped_host_algorithms));
-
-    run_begin_add_host_binding(make_begin_add_host_binding_request(&input), sec_message).unwrap();
-}
-
-// A V1 session ignores the encrypted echo; the binding completes and the reply announces the
-// selected algorithms.
-#[test]
-fn companion_add_companion_request_begin_test_v1_honest_echo_completes() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_add_companion_request_begin_test_v1_honest_echo_completes start");
-
-    let input = generate_companion_init_key_negotiation_input_ffi();
-    let sec_message = create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, false, Some(&create_host_algorithms()));
-    let reply = run_begin_add_host_binding(make_begin_add_host_binding_request(&input), sec_message).unwrap();
-
-    // The reply announces the selected algorithms, i.e. the host was treated as a new peer.
-    assert!(
-        !begin_add_host_binding_reply_list(&reply, AttributeKey::AttrKaAlgoList).is_empty()
-            && !begin_add_host_binding_reply_list(&reply, AttributeKey::AttrKdfAlgoList).is_empty()
-            && !begin_add_host_binding_reply_list(&reply, AttributeKey::AttrAeadAlgoList).is_empty()
-            && !begin_add_host_binding_reply_list(&reply, AttributeKey::AttrMacAlgoList).is_empty()
-    );
-}
-
-// V1 never decodes the echo lists: an empty list or an odd byte length is ignored with the
-// legacy set pinned, and the binding completes.
-#[test]
-fn companion_add_companion_request_begin_test_v1_malformed_echo_ignored() {
-    let _guard = ut_registry_guard!();
-    log_i!("companion_add_companion_request_begin_test_v1_malformed_echo_ignored start");
-
-    // Empty offer: the echo claims nothing was offered in the plaintext channel.
-    let request = make_begin_add_host_binding_request(&generate_companion_init_key_negotiation_input_ffi());
-    let mut emptied_host_algorithms = create_host_algorithms();
-    emptied_host_algorithms.ka_algorithms = vec![];
-    let sec_message =
-        create_full_begin_add_host_binding_request(&create_mock_key_pair().pub_key, false, Some(&emptied_host_algorithms));
-    run_begin_add_host_binding(request, sec_message).unwrap();
-
-    // One byte for the KDF list: not a whole number of u16 values.
-    let request = make_begin_add_host_binding_request(&generate_companion_init_key_negotiation_input_ffi());
-    let sec_message =
-        create_legacy_begin_add_host_binding_request(&create_mock_key_pair().pub_key, 0, Some(0), |attribute| {
-            attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &[KaAlgoType::X25519 as u16]);
-            attribute.set_u8_slice(AttributeKey::AttrKdfAlgoList, &[0x01]);
-            attribute.set_u16_vec(AttributeKey::AttrAeadAlgoList, &[1]);
-            attribute.set_u16_vec(AttributeKey::AttrMacAlgoList, &[1]);
-            attribute.set_u16_vec(AttributeKey::AttrProtocolList, &[PROTOCOL_VERSION_1]);
-        });
-    run_begin_add_host_binding(request, sec_message).unwrap();
 }
 
 // The protocol-list recompute runs for V1 too: an inner list that cannot recompute to the

@@ -14,8 +14,7 @@
  */
 
 use crate::common::algorithm::{
-    CryptoAlgorithms, SelectedAlgorithms, get_supported_algorithms, intersect_algorithms_in_reference_order,
-    select_algorithms_by_priority, validate_selected_algorithms_supported,
+    SelectedAlgorithms, get_supported_algorithms, validate_selected_algorithms_supported,
 };
 use crate::common::constants::{AuthCapabilityLevel, AuthTrustLevel, ErrorCode, ExecutorSecurityLevel, intersect_lists_in_reference_order, max_atl_from_processor_infos, ProcessorInfo, ProcessorType, same_elements, TrackAbilityLevel, validate_capability_list, validate_protocol_id, validate_protocol_list, CHALLENGE_LEN, HKDF_SALT_SIZE, PROTOCOL_VERSION_2, SUPPORTED_BINDING_SIGNATURE_ALGORITHMS};
 use crate::common::identifiers::TemplateId;
@@ -300,7 +299,6 @@ impl HostAddCompanionRequest {
 
     fn encode_sec_begin_add_host_binding_request(&mut self) -> Result<Vec<u8>, ErrorCode> {
         let mut output = Vec::new();
-        let host_supported_algorithms = get_supported_algorithms();
         for key_negotiation_param in &self.key_negotiation_param {
             let Some(key_pair) = key_negotiation_param.key_pair.as_ref() else {
                 log_e!("x25519 key pair not set");
@@ -320,20 +318,13 @@ impl HostAddCompanionRequest {
             encrypt_attribute
                 .set_i32(AttributeKey::AttrSubProfileId, self.add_companion_param.host_device_key.sub_profile_id);
             encrypt_attribute.set_u64(AttributeKey::AttrCompanionChallenge, key_negotiation_param.companion_challenge);
-            // Request-side offer echo reuses the plaintext request keys (same request-array
-            // semantics as SecInitKeyNegotiationRequest); the confirmation is message-scoped.
-            encrypt_attribute.set_u16_vec(AttributeKey::AttrKaAlgoList, &host_supported_algorithms.ka_algorithms);
-            encrypt_attribute.set_u16_vec(AttributeKey::AttrKdfAlgoList, &host_supported_algorithms.kdf_algorithms);
-            encrypt_attribute.set_u16_vec(AttributeKey::AttrAeadAlgoList, &host_supported_algorithms.aead_algorithms);
-            encrypt_attribute.set_u16_vec(AttributeKey::AttrMacAlgoList, &host_supported_algorithms.mac_algorithms);
             encrypt_attribute.set_u16_vec(AttributeKey::AttrProtocolList, &self.host_protocol_id_list);
-            if let Some(algorithm) = self.selected_algorithms.binding_signature_algorithm {
+            if self.selected_algorithms.binding_signature_algorithm.is_some() {
                 let Some(binding_signature_key_pair) = self.binding_signature_key_pair.as_ref() else {
                     log_e!("binding signature algorithm selected while key pair is absent");
                     return Err(ErrorCode::GeneralError);
                 };
                 encrypt_attribute.set_u8_slice(AttributeKey::AttrBindingSignaturePublicKey, &binding_signature_key_pair.pub_key);
-                encrypt_attribute.set_u16(AttributeKey::AttrBindingSignatureAlgoId, algorithm);
             }
             let (encrypt_data, tag, iv) = message_crypto::encrypt_sec_message(
                 key_negotiation_param.selected_algorithms.aead_algorithm,
@@ -355,40 +346,6 @@ impl HostAddCompanionRequest {
         }
 
         Ok(output)
-    }
-
-    fn verify_selected_algorithms(
-        &self,
-        encrypted_selected_algorithms: &SelectedAlgorithms,
-        section_selected_algorithms: &SelectedAlgorithms,
-        companion_supported_algorithms: &CryptoAlgorithms,
-    ) -> Result<(), ErrorCode> {
-        if encrypted_selected_algorithms != section_selected_algorithms {
-            log_e!(
-                "encrypted selected algorithms {:?} differ from plaintext section selection {:?}",
-                encrypted_selected_algorithms,
-                section_selected_algorithms
-            );
-            return Err(ErrorCode::AlgorithmNegotiationFailed);
-        }
-        let host_supported_algorithms = get_supported_algorithms();
-        let candidates =
-            intersect_algorithms_in_reference_order(&host_supported_algorithms, companion_supported_algorithms);
-        let expected = select_algorithms_by_priority(
-            &host_supported_algorithms,
-            &candidates,
-            &self.host_binding_signature_algo_list,
-        )?;
-        if encrypted_selected_algorithms != &expected {
-            log_e!(
-                "encrypted selected algorithms {:?} differ from recomputed expectation {:?} over companion set {:?}",
-                encrypted_selected_algorithms,
-                expected,
-                companion_supported_algorithms
-            );
-            return Err(ErrorCode::AlgorithmNegotiationFailed);
-        }
-        Ok(())
     }
 
     fn decode_sec_begin_add_host_binding_reply_message(
@@ -457,12 +414,6 @@ impl HostAddCompanionRequest {
             );
             return Err(ErrorCode::ProtocolNegotiationFailed);
         }
-
-        self.verify_selected_algorithms(
-            &reply_info.selected_algorithms,
-            &key_negotiation_param.selected_algorithms,
-            &reply_info.companion_supported_algorithms,
-        )?;
 
         let negotiated =
             intersect_lists_in_reference_order(&self.host_capability_list, &reply_info.companion_capability_list);
